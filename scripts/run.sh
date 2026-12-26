@@ -10,7 +10,7 @@
 # dblift is installed by scripts/install.sh in an earlier composite step; this
 # script consumes an already-installed dblift and never installs anything.
 #
-# Reads INPUT_COMMAND, INPUT_ARGS, INPUT_WORKING_DIRECTORY, INPUT_ENV_NAME,
+# Reads INPUT_COMMAND, INPUT_ARGS, INPUT_PR_COMMENT, INPUT_WORKING_DIRECTORY, INPUT_ENV_NAME,
 # INPUT_CONFIG, INPUT_SCRIPTS and INPUT_SUMMARY from the environment (as set
 # by the composite action from its inputs), plus the runner-provided
 # GITHUB_OUTPUT, GITHUB_STEP_SUMMARY and RUNNER_TEMP.
@@ -19,7 +19,7 @@
 #   DBLIFT_BIN - dblift executable to invoke (default: dblift)
 set -euo pipefail
 
-dblift_bin="${DBLIFT_BIN:-dblift}"
+cli=("${DBLIFT_BIN:-dblift}")
 
 # The exit-code and pending-count outputs are part of the Action's contract on
 # every path, including the early failures below (bad working-directory, no
@@ -37,6 +37,19 @@ write_outputs_on_exit() {
 }
 trap write_outputs_on_exit EXIT
 
+# Even an empty value means the workflow requires a verified migration.
+if [ "${DBLIFT_RELEASE_DIR+x}" ]; then
+  if [[ "$DBLIFT_RELEASE_DIR" != /* || ! -d "$DBLIFT_RELEASE_DIR" ]]; then
+    echo "DBLIFT_RELEASE_DIR must name an absolute release directory." >&2
+    exit 2
+  fi
+  if [[ "${INPUT_COMMAND:-}" != migrate || -n "${INPUT_ARGS:-}" || "${INPUT_PR_COMMENT:-false}" != false ]]; then
+    echo "DBLIFT_RELEASE_DIR requires command: migrate without args or pr-comment." >&2
+    exit 2
+  fi
+  cli=(python3 -I "$GITHUB_ACTION_PATH/scripts/verified-migrate.py")
+fi
+
 # --- 1. Move into the working directory --------------------------------------
 
 cd "${INPUT_WORKING_DIRECTORY:-}"
@@ -50,7 +63,7 @@ exit_code=0
 ran_commands=""
 
 run_dblift() {
-  local cmd=("$dblift_bin" "$@")
+  local cmd=("${cli[0]}" "$@")
   if [ -n "${INPUT_ENV_NAME:-}" ]; then
     cmd+=(--env "$INPUT_ENV_NAME")
   fi
@@ -73,7 +86,7 @@ ${cmd[*]}"
   # directory inside the caller's checkout on every run. It is inserted at
   # invocation time so the step summary shows the command the user asked for.
   set +e
-  "${cmd[0]}" --log-dir "$RUNNER_TEMP/dblift-logs" "${cmd[@]:1}" 2>&1 | tee -a "$capture_file"
+  "${cli[@]}" --log-dir "$RUNNER_TEMP/dblift-logs" "${cmd[@]:1}" 2>&1 | tee -a "$capture_file"
   exit_code="${PIPESTATUS[0]}"
   set -e
 }
@@ -133,10 +146,12 @@ fi
 
 pending_count=""
 
-if [ "${#extra_args[@]}" -gt 0 ]; then
+if [ "${DBLIFT_RELEASE_DIR+x}" ] && [ "$exit_code" -ne 0 ]; then
+  echo "run.sh: skipping pending-count after failed verified migration" >&2
+elif [ "${#extra_args[@]}" -gt 0 ]; then
   echo "run.sh: pending-count is not computed when 'args' is set (the probe cannot replicate raw arguments)" >&2
 else
-  probe_cmd=("$dblift_bin" --log-dir "$RUNNER_TEMP/dblift-logs" info --format json)
+  probe_cmd=("${cli[@]}" --log-dir "$RUNNER_TEMP/dblift-logs" info --format json)
   if [ -n "${INPUT_ENV_NAME:-}" ]; then
     probe_cmd+=(--env "$INPUT_ENV_NAME")
   fi
@@ -200,6 +215,18 @@ fence_for() {
 }
 
 if [ "${INPUT_SUMMARY:-}" = "true" ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+  # A protected invocation may include private paths in flags or output.
+  if [ "${DBLIFT_RELEASE_DIR+x}" ]; then
+    {
+      echo "### dblift migrate (verified mode)"
+      echo
+      echo "**Exit status:** ${exit_code}"
+      echo
+      echo "See the migration step log for details."
+    } >> "$GITHUB_STEP_SUMMARY"
+    exit "$exit_code"
+  fi
+
   command_fence=$(printf '%s\n' "$ran_commands" | fence_for)
   output_fence=$(fence_for < "$capture_file")
 

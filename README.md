@@ -62,7 +62,7 @@ broken ordering fails the job rather than being written to the database.
 | Name             | Description                                        |
 | ----------------- | ----------------------------------------------------- |
 | `exit-code`       | Exit status returned by the dblift CLI, or the script's own status when dblift never ran. |
-| `pending-count`   | Number of migrations not yet applied. Empty when `args` is set or the probe fails; both cases are logged. |
+| `pending-count`   | Number of migrations not yet applied. Empty with `args`, a failed probe or a failed verified migration. |
 | `sql`             | SQL that a dry run reported it would execute. Populated when `pr-comment` is enabled and `args` is empty. |
 
 Reading `exit-code` requires `continue-on-error: true` on the step that calls
@@ -146,6 +146,20 @@ real command, the dry-run plan, and the `pending-count` probe, so
 `pr-comment` and `pending-count` still work. `args` still overrides
 `command` and still skips both.
 
+### Verified migrations
+
+On a protected deployment runner, set `DBLIFT_RELEASE_DIR` on the migration
+step to the absolute path of the approved release directory. Use
+`command: migrate` and pin the compatible CLI packages with `packages`.
+This requires an Action revision containing this check and an installation
+that supports verified migrations.
+
+Always pass the variable on protected deployments. If it is unset, the Action
+uses ordinary migration behavior. An empty value, a missing directory, an
+unsupported installation, raw `args` or `pr-comment: true` stops the step before
+migration. The job summary omits command arguments and CLI output in this
+mode. Restrict access to the step log and keep previews in a separate job.
+
 ### Passing raw arguments
 
 ```yaml
@@ -160,8 +174,10 @@ intact.
 
 ## How it works
 
-This Action installs the `dblift` Python package into your runner with pip
-and runs the dblift command you request against the database you configure.
+The Action installs `dblift[cli]` with your database extras, for example
+`dblift[cli,postgresql]`. If you set `packages`, include the CLI extra in your
+requirements to enable full SQL analysis. The Action passes your package
+list to pip unchanged and runs the requested command on the runner.
 It reports the result through the job's exit status and outputs, and
 optionally the step summary or a pull request comment. It does not start or
 manage a database — you supply one — and nothing it does leaves your runner.
