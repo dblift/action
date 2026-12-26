@@ -94,6 +94,7 @@ expected_env_by_step = {
     },
     'dblift': {
         'INPUT_COMMAND',
+        'INPUT_PR_COMMENT',
         'INPUT_ARGS',
         'INPUT_WORKING_DIRECTORY',
         'INPUT_ENV_NAME',

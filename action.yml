@@ -61,7 +61,7 @@ outputs:
     description: 'Exit status returned by the dblift CLI.'
     value: ${{ steps.dblift.outputs.exit-code }}
   pending-count:
-    description: 'Number of migrations not yet applied. Empty when `args` is set or the probe fails; both cases are logged.'
+    description: 'Number of migrations not yet applied. Empty with `args`, a failed probe or a failed verified migration.'
     value: ${{ steps.dblift.outputs.pending-count }}
   sql:
     description: 'SQL that a dry run reported it would execute. Only populated when `pr-comment` is `true` and `args` is empty.'
@@ -117,6 +117,9 @@ runs:
       run: |
         set -euo pipefail
 
+        # The run step rejects PR comments in verified mode. Never preview
+        # SQL or post a comment before that check.
+        if [ "${DBLIFT_RELEASE_DIR+x}" ]; then exit 0; fi
         dblift_bin="${DBLIFT_BIN:-dblift}"
 
         plan_args=(--log-format json --log-dir "$RUNNER_TEMP" --log-file plan.json migrate --dry-run --show-sql)
@@ -153,6 +156,7 @@ runs:
       shell: bash
       env:
         INPUT_COMMAND: ${{ inputs.command }}
+        INPUT_PR_COMMENT: ${{ inputs.pr-comment }}
         INPUT_ARGS: ${{ inputs.args }}
         INPUT_WORKING_DIRECTORY: ${{ inputs.working-directory }}
         INPUT_ENV_NAME: ${{ inputs.env-name }}
