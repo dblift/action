@@ -213,6 +213,28 @@ or an invalid report from a successful CLI fails the step with exit 2.
 Other nonzero CLI exits are preserved. The subsequent `migrate` step still
 runs its own checks.
 
+### Drafting a migration between snapshots
+
+Use a separate review step with pinned CLI packages that support both
+`diff --from` and `--to`. Check out both trusted snapshots with their
+matching manifests. Use an offline configuration for the same dialect and
+schema, with placeholder connection values and no secret references. Leave
+`DBLIFT_RELEASE_DIR` and `DBLIFT_CHECK_DRIFT` unset for this step.
+
+```yaml
+- uses: dblift/action@v1
+  with:
+    packages: ${{ vars.DBLIFT_PACKAGES }}
+    config: offline.yaml
+    args: 'diff --from V2.json --to V3.json --output-file review/V3__change.sql'
+    summary: false
+```
+
+Start with an empty review directory. The CLI may split the draft into
+ordered SQL files or write nothing when the schema is unchanged. Review
+all parts, add business data changes separately and test on a disposable
+copy of V2. This step leaves the files on the runner without deploying them.
+
 ### Passing raw arguments
 
 ```yaml
