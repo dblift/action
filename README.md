@@ -144,6 +144,26 @@ real command, the dry-run plan, and the `pending-count` probe, so
 `pr-comment` and `pending-count` still work. `args` still overrides
 `command` and still skips both.
 
+### Checking the installed schema
+
+To check for drift against the database's stored snapshot, set one
+environment variable on the deployment step. Pin an Action revision and
+CLI packages that support this check. Initialize a trusted snapshot before
+enabling it. Keep the same migration command.
+
+```yaml
+env:
+  DBLIFT_CHECK_DRIFT: 'true'
+with:
+  command: migrate
+  packages: ${{ vars.DBLIFT_PACKAGES }}
+```
+
+Use this setting only for `command: migrate`. A missing capability, a value
+other than `true`, raw `args` or a PR comment stops the step. Leave the
+variable unset to disable this requirement. A failed check skips the
+pending-count probe. The summary omits arguments and CLI output.
+
 ### Verified migrations
 
 On a protected deployment runner, set `DBLIFT_RELEASE_DIR` on the migration
@@ -152,8 +172,10 @@ step to the absolute path of the approved release directory. Use
 This requires an Action revision containing this check and an installation
 that supports verified migrations.
 
-Always pass the variable on protected deployments. If it is unset, the Action
-uses ordinary migration behavior. An empty value, a missing directory, an
+Use the release directory for a deployment against independently approved
+references. If both settings are present the client must support both, and
+the approved release takes precedence. With neither setting, the Action uses
+ordinary migration behavior. An empty value, a missing directory, an
 unsupported installation, raw `args` or `pr-comment: true` stops the step before
 migration. The job summary omits command arguments and CLI output in this
 mode. Restrict access to the step log and keep previews in a separate job.
@@ -161,6 +183,7 @@ mode. Restrict access to the step log and keep previews in a separate job.
 ### Compare before migrating
 
 Use `command: diff` with an Action revision and CLI packages that support it.
+Keep `DBLIFT_CHECK_DRIFT` scoped to the `migrate` step.
 The Action skips the `info` probe, leaves `pending-count` empty and rejects
 `pr-comment: true`. Without `DBLIFT_RELEASE_DIR`, the CLI keeps its usual
 exit codes, including 1 for differences or a failed comparison.

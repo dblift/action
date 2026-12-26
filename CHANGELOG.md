@@ -7,6 +7,11 @@ Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- `command: migrate` checks for client support when `DBLIFT_CHECK_DRIFT=true`
+  is required on a deployment step.
+
 ## [1.1.0] - 2026-09-01
 
 ### Added

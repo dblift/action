@@ -119,7 +119,7 @@ runs:
 
         # The run step rejects PR comments in verified mode. Never preview
         # SQL or post a comment before that check.
-        if [ "${DBLIFT_RELEASE_DIR+x}" ]; then exit 0; fi
+        if [ "${DBLIFT_RELEASE_DIR+x}${DBLIFT_CHECK_DRIFT+x}" ]; then exit 0; fi
         dblift_bin="${DBLIFT_BIN:-dblift}"
 
         plan_args=(--log-format json --log-dir "$RUNNER_TEMP" --log-file plan.json migrate --dry-run --show-sql)

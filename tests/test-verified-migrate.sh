@@ -28,8 +28,11 @@ def main():
     if "info" in sys.argv:
         print('{"migrations": []}')
         return 0
-    assert pathlib.Path(os.environ["DBLIFT_RELEASE_DIR"]).is_dir()
-    print(os.environ["DBLIFT_RELEASE_DIR"])
+    if "DBLIFT_RELEASE_DIR" in os.environ:
+        assert pathlib.Path(os.environ["DBLIFT_RELEASE_DIR"]).is_dir()
+        print(os.environ["DBLIFT_RELEASE_DIR"])
+    else:
+        assert os.environ["DBLIFT_CHECK_DRIFT"] == "true"
     if "diff" in sys.argv:
         print(os.getenv("TEST_REPORT", ""))
     return int(os.getenv("TEST_EXIT", "0"))
@@ -136,3 +139,28 @@ grep -q 'diff --config project.yml' "$tmp/calls"
 test "$(wc -l < "$tmp/calls" | tr -d ' ')" = 1
 grep -qx 'pending-count=' "$GITHUB_OUTPUT"
 check_rejected INPUT_PR_COMMENT=true
+
+# Stored drift checks use the same isolated client as a verified release.
+export INPUT_COMMAND=migrate DBLIFT_CHECK_DRIFT=true
+cp "$tmp/compatible.py" "$factory"
+check_rejected
+grep -q 'DBLIFT_CHECK_DRIFT' "$tmp/log"
+sed 's/verified_migrate/drift_check/' "$tmp/compatible.py" > "$factory"
+check_rejected DBLIFT_CHECK_DRIFT=
+check_rejected DBLIFT_CHECK_DRIFT=false
+check_rejected INPUT_ARGS=migrate
+check_rejected INPUT_PR_COMMENT=true
+bash "$tmp/plan.sh"
+test ! -s "$tmp/calls"
+check_run 1 TEST_EXIT=1
+test "$(wc -l < "$tmp/calls" | tr -d ' ')" = 1
+grep -qx 'pending-count=' "$GITHUB_OUTPUT"
+check_run 0 INPUT_SCRIPTS=migrations INPUT_CONFIG="$tmp/private release/db.yaml"
+grep -q 'verified mode' "$GITHUB_STEP_SUMMARY"
+grep -qx 'pending-count=0' "$GITHUB_OUTPUT"
+grep -q 'migrate --config .* --scripts migrations' "$tmp/calls"
+export DBLIFT_RELEASE_DIR="$tmp/private release"
+check_rejected
+sed 's/supports_verified_migrate = True/supports_verified_migrate = supports_drift_check = True/' "$tmp/compatible.py" > "$factory"
+check_run 0
+grep -qx 'pending-count=0' "$GITHUB_OUTPUT"
