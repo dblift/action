@@ -47,6 +47,15 @@ if [ "${DBLIFT_RELEASE_DIR+x}" ]; then
     echo "DBLIFT_RELEASE_DIR requires command: migrate or diff without args or pr-comment." >&2
     exit 2
   fi
+fi
+if [ "${DBLIFT_CHECK_DRIFT+x}" ]; then
+  if [[ "$DBLIFT_CHECK_DRIFT" != true || "${INPUT_COMMAND:-}" != migrate || -n "${INPUT_ARGS:-}" || "${INPUT_PR_COMMENT:-false}" != false ]]; then
+    echo "DBLIFT_CHECK_DRIFT=true requires command: migrate without args or pr-comment." >&2
+    exit 2
+  fi
+fi
+verified="${DBLIFT_RELEASE_DIR+x}${DBLIFT_CHECK_DRIFT+x}"
+if [ -n "$verified" ]; then
   cli=(python3 -I "$GITHUB_ACTION_PATH/scripts/verified.py" "$INPUT_COMMAND")
 fi
 
@@ -159,7 +168,7 @@ pending_count=""
 
 if [ "${INPUT_COMMAND:-}" = diff ] && [ "${#extra_args[@]}" -eq 0 ]; then
   : # A comparison has its own script count. Never run a second CLI command.
-elif [ "${DBLIFT_RELEASE_DIR+x}" ] && [ "$exit_code" -ne 0 ]; then
+elif [ -n "$verified" ] && [ "$exit_code" -ne 0 ]; then
   echo "run.sh: skipping pending-count after failed verified migration" >&2
 elif [ "${#extra_args[@]}" -gt 0 ]; then
   echo "run.sh: pending-count is not computed when 'args' is set (the probe cannot replicate raw arguments)" >&2
@@ -229,7 +238,7 @@ fence_for() {
 
 if [ "${INPUT_SUMMARY:-}" = "true" ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
   # A protected invocation may include private paths in flags or output.
-  if [ "${DBLIFT_RELEASE_DIR+x}" ]; then
+  if [ -n "$verified" ]; then
     {
       echo "### dblift $INPUT_COMMAND (verified mode)"
       echo
