@@ -82,25 +82,25 @@ fi
 assert_pip_argv "case1" "install dblift[mysql]==2.1.0 psycopg[binary]"
 assert_installing_line "case1" "dblift[mysql]==2.1.0 psycopg[binary]"
 
-# --- Case 2: no packages -> dblift[<extras>], with ==<version> when set -----
+# --- Case 2: no packages -> dblift[cli,<extras>], with ==<version> when set -----
 
 run_case "" "3.9.0" "mysql"
 
 if [ "$LAST_EXIT" -ne 0 ]; then
   fail "case2: expected exit 0, got $LAST_EXIT (stderr: $(cat "$LAST_STDERR_FILE"))"
 fi
-assert_pip_argv "case2" "install dblift[mysql]==3.9.0"
-assert_installing_line "case2" "dblift[mysql]==3.9.0"
+assert_pip_argv "case2" "install dblift[cli,mysql]==3.9.0"
+assert_installing_line "case2" "dblift[cli,mysql]==3.9.0"
 
-# --- Case 3: no packages, no version -> unpinned dblift[<extras>] -----------
+# --- Case 3: no packages, no version -> unpinned dblift[cli,<extras>] -----------
 
 run_case "" "" "postgresql"
 
 if [ "$LAST_EXIT" -ne 0 ]; then
   fail "case3: expected exit 0, got $LAST_EXIT (stderr: $(cat "$LAST_STDERR_FILE"))"
 fi
-assert_pip_argv "case3" "install dblift[postgresql]"
-assert_installing_line "case3" "dblift[postgresql]"
+assert_pip_argv "case3" "install dblift[cli,postgresql]"
+assert_installing_line "case3" "dblift[cli,postgresql]"
 
 # --- Case 4: index-url is passed to pip on either resolution path -----------
 
@@ -108,7 +108,7 @@ run_case "" "" "postgresql" "https://pypi.example.invalid/simple"
 if [ "$LAST_EXIT" -ne 0 ]; then
   fail "case4a: expected exit 0, got $LAST_EXIT (stderr: $(cat "$LAST_STDERR_FILE"))"
 fi
-assert_pip_argv "case4a" "install --index-url https://pypi.example.invalid/simple dblift[postgresql]"
+assert_pip_argv "case4a" "install --index-url https://pypi.example.invalid/simple dblift[cli,postgresql]"
 
 run_case "dblift" "" "" "https://pypi.example.invalid/simple"
 if [ "$LAST_EXIT" -ne 0 ]; then
@@ -126,7 +126,7 @@ run_case " " "" "postgresql"
 if [ "$LAST_EXIT" -ne 0 ]; then
   fail "case5: expected exit 0 (whitespace-only packages must fall back to extras, not crash), got $LAST_EXIT (stderr: $(cat "$LAST_STDERR_FILE"))"
 fi
-assert_pip_argv "case5" "install dblift[postgresql]"
+assert_pip_argv "case5" "install dblift[cli,postgresql]"
 
 # --- Case 6: pip failure is not swallowed -----------------------------------
 
@@ -168,7 +168,7 @@ fi
 assert_pip_argv "case7" "install dblift[mysql]==2.1.0 psycopg[binary]"
 
 # --- Case 8: whitespace in extras/version is stripped, not word-split -------
-# `extras: 'postgresql, mysql'` must build dblift[postgresql,mysql], not
+# `extras: 'postgresql, mysql'` must build dblift[cli,postgresql,mysql], not
 # fracture into two bogus pip arguments.
 
 run_case "" " 3.9.0 " "postgresql, mysql"
@@ -176,7 +176,11 @@ run_case "" " 3.9.0 " "postgresql, mysql"
 if [ "$LAST_EXIT" -ne 0 ]; then
   fail "case8: expected exit 0, got $LAST_EXIT (stderr: $(cat "$LAST_STDERR_FILE"))"
 fi
-assert_pip_argv "case8" "install dblift[postgresql,mysql]==3.9.0"
+assert_pip_argv "case8" "install dblift[cli,postgresql,mysql]==3.9.0"
+
+# A project using a built-in driver may clear the default database extra.
+run_case "" "" ""
+assert_pip_argv "CLI only" "install dblift[cli]"
 
 if [ "$failures" -eq 0 ]; then
   echo "test-install.sh: all cases passed"

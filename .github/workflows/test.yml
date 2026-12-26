@@ -23,7 +23,7 @@ jobs:
           python-version: '3.11'
 
       - name: Install dblift
-        run: pip install "dblift"
+        run: pip install "dblift[cli]"
 
       - name: Run test suite
         run: bash tests/run.sh
@@ -92,7 +92,7 @@ jobs:
         uses: ./
         with:
           command: migrate
-          packages: dblift
+          packages: 'dblift[cli]'
           working-directory: ${{ runner.temp }}/smoke-project-plan
           pr-comment: true
 

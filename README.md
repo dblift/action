@@ -174,8 +174,10 @@ intact.
 
 ## How it works
 
-This Action installs the `dblift` Python package into your runner with pip
-and runs the dblift command you request against the database you configure.
+The Action installs `dblift[cli]` with your database extras, for example
+`dblift[cli,postgresql]`. If you set `packages`, include the CLI extra in your
+requirements to enable full SQL analysis. The Action passes your package
+list to pip unchanged and runs the requested command on the runner.
 It reports the result through the job's exit status and outputs, and
 optionally the step summary or a pull request comment. It does not start or
 manage a database — you supply one — and nothing it does leaves your runner.

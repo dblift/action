@@ -7,7 +7,7 @@
 # Resolution precedence:
 #   1. INPUT_PACKAGES, whitespace-split (newlines included), when it holds at
 #      least one word.
-#   2. Otherwise `dblift[<INPUT_EXTRAS>]`, with `==<INPUT_VERSION>` appended
+#   2. Otherwise `dblift[cli,<INPUT_EXTRAS>]`, with `==<INPUT_VERSION>` appended
 #      when INPUT_VERSION is set; whitespace inside either value is stripped.
 # INPUT_INDEX_URL, when set, is passed to pip as --index-url either way.
 #
@@ -30,14 +30,15 @@ read -ra install_specifiers <<< "$packages_input"
 
 if [ "${#install_specifiers[@]}" -eq 0 ]; then
   # Strip whitespace so a natural `extras: 'postgresql, mysql'` builds the
-  # valid specifier dblift[postgresql,mysql] instead of fracturing into two
+  # valid specifier dblift[cli,postgresql,mysql] instead of fracturing into two
   # bogus pip arguments.
   extras="${INPUT_EXTRAS:-}"
   extras="${extras//[[:space:]]/}"
   version="${INPUT_VERSION:-}"
   version="${version//[[:space:]]/}"
 
-  install_target="dblift[${extras}]"
+  # The CLI defaults to full SQL analysis. Driver extras alone omit it.
+  install_target="dblift[cli${extras:+,$extras}]"
   if [ -n "$version" ]; then
     install_target="${install_target}==${version}"
   fi
