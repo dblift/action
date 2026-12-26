@@ -148,10 +148,10 @@ if comment_step is None:
 else:
     condition = comment_step.get('if', '')
     normalized = ''.join(condition.split())
-    if normalized != "inputs.pr-comment=='true'&&inputs.args==''":
+    if normalized != "inputs.pr-comment=='true'&&inputs.args==''&&inputs.command!='diff'":
         errors.append(
             f"comment step 'if' is '{condition}', expected it to gate on "
-            f"inputs.pr-comment == 'true' && inputs.args == '' (with raw args "
+            f"inputs.pr-comment == 'true' && inputs.args == '' && inputs.command != 'diff' (with raw args "
             f"the dry run cannot replicate the real invocation)"
         )
 

@@ -6,7 +6,7 @@ branding:
   color: 'blue'
 inputs:
   command:
-    description: 'dblift command to run: `migrate`, `validate` or `info`. Required unless `args` is set, which overrides it. Deliberately has no default: the Action never applies migrations unless asked to.'
+    description: 'dblift command to run: `migrate`, `validate`, `info` or `diff`. Required unless `args` is set, which overrides it. Deliberately has no default: the Action never applies migrations unless asked to.'
     required: false
   args:
     description: 'Raw arguments passed to the dblift CLI, split like a shell command line (quotes supported). Overrides `command`. When set, no migration plan is rendered for `pr-comment` and `pending-count` is left empty.'
@@ -53,15 +53,15 @@ inputs:
     required: false
     default: 'true'
   pr-comment:
-    description: 'Post the migration plan as a pull request comment.'
+    description: 'Post the migration plan as a pull request comment. Incompatible with `command: diff`.'
     required: false
     default: 'false'
 outputs:
   exit-code:
-    description: 'Exit status returned by the dblift CLI.'
+    description: 'Exit status of the CLI or a failed Action check.'
     value: ${{ steps.dblift.outputs.exit-code }}
   pending-count:
-    description: 'Number of migrations not yet applied. Empty with `args`, a failed probe or a failed verified migration.'
+    description: 'Number of migrations not yet applied. Empty with `diff`, `args`, a failed probe or a failed verified migration.'
     value: ${{ steps.dblift.outputs.pending-count }}
   sql:
     description: 'SQL that a dry run reported it would execute. Only populated when `pr-comment` is `true` and `args` is empty.'
@@ -105,7 +105,7 @@ runs:
     # plan without using `args`.
     - name: Render migration plan
       id: plan
-      if: inputs.pr-comment == 'true' && inputs.args == ''
+      if: inputs.pr-comment == 'true' && inputs.args == '' && inputs.command != 'diff'
       shell: bash
       env:
         INPUT_WORKING_DIRECTORY: ${{ inputs.working-directory }}

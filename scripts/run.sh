@@ -3,7 +3,7 @@
 #
 # INPUT_ARGS, when non-empty, is split like a shell command line (quotes
 # supported) and passed to dblift; INPUT_COMMAND is then ignored. Otherwise
-# INPUT_COMMAND must name one of migrate, validate or info.
+# INPUT_COMMAND must name one of migrate, validate, info or diff.
 # There is no default and no composite pipeline: with neither set, this script
 # exits 2 rather than guessing at a command that might apply migrations.
 #
@@ -37,17 +37,17 @@ write_outputs_on_exit() {
 }
 trap write_outputs_on_exit EXIT
 
-# Even an empty value means the workflow requires a verified migration.
+# Even an empty value means the workflow requires a verified command.
 if [ "${DBLIFT_RELEASE_DIR+x}" ]; then
   if [[ "$DBLIFT_RELEASE_DIR" != /* || ! -d "$DBLIFT_RELEASE_DIR" ]]; then
     echo "DBLIFT_RELEASE_DIR must name an absolute release directory." >&2
     exit 2
   fi
-  if [[ "${INPUT_COMMAND:-}" != migrate || -n "${INPUT_ARGS:-}" || "${INPUT_PR_COMMENT:-false}" != false ]]; then
-    echo "DBLIFT_RELEASE_DIR requires command: migrate without args or pr-comment." >&2
+  if [[ ( "${INPUT_COMMAND:-}" != migrate && "${INPUT_COMMAND:-}" != diff ) || -n "${INPUT_ARGS:-}" || "${INPUT_PR_COMMENT:-false}" != false ]]; then
+    echo "DBLIFT_RELEASE_DIR requires command: migrate or diff without args or pr-comment." >&2
     exit 2
   fi
-  cli=(python3 -I "$GITHUB_ACTION_PATH/scripts/verified-migrate.py")
+  cli=(python3 -I "$GITHUB_ACTION_PATH/scripts/verified.py" "$INPUT_COMMAND")
 fi
 
 # --- 1. Move into the working directory --------------------------------------
@@ -85,8 +85,21 @@ ${cmd[*]}"
   # The CLI defaults to a relative ./logs, which would leave a stray
   # directory inside the caller's checkout on every run. It is inserted at
   # invocation time so the step summary shows the command the user asked for.
+  cmd=("${cli[@]}" --log-dir "$RUNNER_TEMP/dblift-logs" "${cmd[@]:1}")
+  if [ "${DBLIFT_RELEASE_DIR+x}" ] && [ "$1" = diff ]; then
+    # Only a single validated result may reach the summary. A successful
+    # process without a valid report cannot certify the comparison.
+    "${cmd[@]}" > "$capture_file" || exit_code=$?
+    if ! diff_report=$(python3 -I "$GITHUB_ACTION_PATH/scripts/diff-summary.py" "$exit_code" < "$capture_file"); then
+      diff_report="DBLift diff: unavailable"
+      if [ "$exit_code" -eq 0 ]; then exit_code=2; fi
+    fi
+    echo "$diff_report"
+    return
+  fi
+
   set +e
-  "${cli[@]}" --log-dir "$RUNNER_TEMP/dblift-logs" "${cmd[@]:1}" 2>&1 | tee -a "$capture_file"
+  "${cmd[@]}" 2>&1 | tee -a "$capture_file"
   exit_code="${PIPESTATUS[0]}"
   set -e
 }
@@ -115,21 +128,19 @@ if [ "${#extra_args[@]}" -gt 0 ]; then
   run_dblift "${extra_args[@]}"
 else
   case "${INPUT_COMMAND:-}" in
-    migrate)
-      run_dblift migrate
-      ;;
-    validate)
-      run_dblift validate
-      ;;
-    info)
-      run_dblift info
+    migrate|validate|info|diff)
+      if [[ "$INPUT_COMMAND" == diff && "${INPUT_PR_COMMENT:-false}" != false ]]; then
+        echo "command: diff does not support pr-comment." >&2
+        exit 2
+      fi
+      run_dblift "$INPUT_COMMAND"
       ;;
     "")
-      echo "run.sh: no command given (valid values: migrate, validate, info); alternatively set 'args' to pass raw arguments to the dblift CLI" >&2
+      echo "run.sh: no command given (valid values: migrate, validate, info, diff); alternatively set 'args' to pass raw arguments to the dblift CLI" >&2
       exit 2
       ;;
     *)
-      echo "run.sh: unknown command '${INPUT_COMMAND:-}' (valid values: migrate, validate, info)" >&2
+      echo "run.sh: unknown command '${INPUT_COMMAND:-}' (valid values: migrate, validate, info, diff)" >&2
       exit 2
       ;;
   esac
@@ -146,7 +157,9 @@ fi
 
 pending_count=""
 
-if [ "${DBLIFT_RELEASE_DIR+x}" ] && [ "$exit_code" -ne 0 ]; then
+if [ "${INPUT_COMMAND:-}" = diff ] && [ "${#extra_args[@]}" -eq 0 ]; then
+  : # A comparison has its own script count. Never run a second CLI command.
+elif [ "${DBLIFT_RELEASE_DIR+x}" ] && [ "$exit_code" -ne 0 ]; then
   echo "run.sh: skipping pending-count after failed verified migration" >&2
 elif [ "${#extra_args[@]}" -gt 0 ]; then
   echo "run.sh: pending-count is not computed when 'args' is set (the probe cannot replicate raw arguments)" >&2
@@ -218,11 +231,15 @@ if [ "${INPUT_SUMMARY:-}" = "true" ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
   # A protected invocation may include private paths in flags or output.
   if [ "${DBLIFT_RELEASE_DIR+x}" ]; then
     {
-      echo "### dblift migrate (verified mode)"
+      echo "### dblift $INPUT_COMMAND (verified mode)"
       echo
       echo "**Exit status:** ${exit_code}"
       echo
-      echo "See the migration step log for details."
+      if [ "$INPUT_COMMAND" = diff ]; then
+        echo "$diff_report"
+      else
+        echo "See the migration step log for details."
+      fi
     } >> "$GITHUB_STEP_SUMMARY"
     exit "$exit_code"
   fi
@@ -240,8 +257,10 @@ if [ "${INPUT_SUMMARY:-}" = "true" ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     echo
     echo "**Exit status:** ${exit_code}"
     echo
-    echo "**Pending migrations:** ${pending_count}"
-    echo
+    if [ "${INPUT_COMMAND:-}" != diff ] || [ "${#extra_args[@]}" -gt 0 ]; then
+      echo "**Pending migrations:** ${pending_count}"
+      echo
+    fi
     echo "**Output:**"
     echo "$output_fence"
     cat "$capture_file"
