@@ -384,6 +384,26 @@ if ! grep -q "could not parse 'args'" "$LAST_STDERR_FILE"; then
   fail "case9b: expected stderr to explain the parse failure (stderr: $(cat "$LAST_STDERR_FILE"))"
 fi
 
+# --- Case 9c: an offline draft runs once and propagates a refusal -----------
+draft_stub="$tmp_root/dblift-draft-stub.sh"
+cat > "$draft_stub" <<'STUB'
+#!/bin/bash
+printf '%s\n' "$@" >> "$RUNNER_TEMP/draft-argv.log"
+exit 1
+STUB
+chmod +x "$draft_stub"
+INPUT_CONFIG=offline.yaml run_case "$case9_dir" "" \
+  'diff --from "old state.json" --to V3.json --output-file review/V3__change.sql' "$draft_stub"
+if [ "$LAST_EXIT" -ne 1 ] || [ "$(get_output "$LAST_OUTPUT_FILE" exit-code)" != 1 ] ||
+   [ -n "$(get_output "$LAST_OUTPUT_FILE" pending-count)" ]; then
+  fail "case9c: expected the draft refusal and no pending count"
+fi
+if ! printf '%s\n' --log-dir "$LAST_RUNNER_TEMP/dblift-logs" diff --from "old state.json" \
+  --to V3.json --output-file review/V3__change.sql --config offline.yaml |
+  diff -u - "$LAST_RUNNER_TEMP/draft-argv.log"; then
+  fail "case9c: expected exactly one offline diff invocation"
+fi
+
 if [ "$failures" -eq 0 ]; then
   echo "test-run.sh: all cases passed"
 fi
