@@ -2,17 +2,19 @@
 
 import sys
 
+command = sys.argv.pop(1)
+
 try:
     from dblift.cli.main import main
     from dblift.core.seams.client_factory import resolve_client_class
 
-    supported = getattr(resolve_client_class(), "supports_verified_migrate", False)
+    supported = getattr(resolve_client_class(), f"supports_verified_{command}", False)
 except ImportError:
     supported = False
 
 if supported is not True:
     print(
-        "DBLIFT_RELEASE_DIR requires a DBLift installation that supports verified migrations.",
+        f"DBLIFT_RELEASE_DIR requires a DBLift installation that supports verified {command}.",
         file=sys.stderr,
     )
     sys.exit(2)

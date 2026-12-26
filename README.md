@@ -43,7 +43,7 @@ broken ordering fails the job rather than being written to the database.
 
 | Name                | Description                                                                                                    | Default      |
 | -------------------- | --------------------------------------------------------------------------------------------------------------- | ------------- |
-| `command`            | dblift command to run: `migrate`, `validate` or `info`. Ignored when `args` is set. | *(none — set this or `args`)* |
+| `command`            | dblift command to run: `migrate`, `validate`, `info` or `diff`. Ignored when `args` is set. | *(none — set this or `args`)* |
 | `args`               | Raw arguments passed to the dblift CLI, split like a shell command line (quotes supported). Overrides `command`. When set, no migration plan is rendered for `pr-comment` and `pending-count` is left empty. | *(empty)*     |
 | `packages`           | Full pip requirement specifiers to install, space-separated. Overrides `version` and `extras`.                  | *(empty)*     |
 | `version`            | Version of the dblift package to install. Empty installs the latest release.                                   | *(empty)*     |
@@ -55,20 +55,18 @@ broken ordering fails the job rather than being written to the database.
 | `scripts`            | Path to the migrations directory, relative to `working-directory`, passed as `--scripts <path>`. Empty uses default discovery. | *(empty)*     |
 | `index-url`          | Alternative pip index URL.                                                                                      | *(empty)*     |
 | `summary`            | Write the result to the GitHub step summary.                                                                    | `true`        |
-| `pr-comment`         | Post the migration plan as a pull request comment.                                                              | `false`       |
+| `pr-comment`         | Post the migration plan as a pull request comment. Incompatible with `command: diff`.                                                              | `false`       |
 
 ## Outputs
 
 | Name             | Description                                        |
 | ----------------- | ----------------------------------------------------- |
-| `exit-code`       | Exit status returned by the dblift CLI, or the script's own status when dblift never ran. |
-| `pending-count`   | Number of migrations not yet applied. Empty with `args`, a failed probe or a failed verified migration. |
+| `exit-code`       | CLI exit status, or the Action's status if it rejects the request or a successful command lacks a valid verified report. |
+| `pending-count`   | Number of migrations not yet applied. Empty with `diff`, `args`, a failed probe or a failed verified migration. |
 | `sql`             | SQL that a dry run reported it would execute. Populated when `pr-comment` is enabled and `args` is empty. |
 
-Reading `exit-code` requires `continue-on-error: true` on the step that calls
-this Action. The Action exits with dblift's exit status, so without it a
-non-zero result fails the job immediately and no later step runs to read the
-output.
+To read `exit-code` in a later step after a failure, set `continue-on-error: true`
+on the step that calls this Action.
 
 ## Examples
 
@@ -159,6 +157,38 @@ uses ordinary migration behavior. An empty value, a missing directory, an
 unsupported installation, raw `args` or `pr-comment: true` stops the step before
 migration. The job summary omits command arguments and CLI output in this
 mode. Restrict access to the step log and keep previews in a separate job.
+
+### Compare before migrating
+
+Use `command: diff` with an Action revision and CLI packages that support it.
+The Action skips the `info` probe, leaves `pending-count` empty and rejects
+`pr-comment: true`. Without `DBLIFT_RELEASE_DIR`, the CLI keeps its usual
+exit codes, including 1 for differences or a failed comparison.
+
+For a read-only comparison on a protected runner, use the same approved
+release directory and pinned packages as the verified migration step.
+Add these fields to the step that calls the pinned Action.
+
+```yaml
+env:
+  DBLIFT_RELEASE_DIR: ${{ vars.DBLIFT_RELEASE_DIR }}
+with:
+  command: diff
+  packages: ${{ vars.DBLIFT_PACKAGES }}
+```
+
+| Verified result | Exit | Meaning |
+| --- | --- | --- |
+| `clean` | 0 | The installed schema matches and no scripts are pending. |
+| `pending` | 0 | Review the pending scripts. A data-only migration can have zero planned schema changes. |
+| `drift` | 1 | The installed schema differs from its approved reference. |
+| `unavailable` | 1 | The CLI could not establish the comparison. |
+
+The verified summary reports the status and, when known, counts of pending
+scripts, planned schema changes and installed drift. An unsupported installation
+or an invalid report from a successful CLI fails the step with exit 2.
+Other nonzero CLI exits are preserved. The subsequent `migrate` step still
+runs its own checks.
 
 ### Passing raw arguments
 
