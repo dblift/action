@@ -74,6 +74,7 @@ step only. An empty environment variable counts as a request for verification.
 | Name             | Description                                        |
 | ----------------- | ----------------------------------------------------- |
 | `exit-code`       | CLI exit status, or the Action's status if it rejects the request or a successful command lacks a valid verified report. |
+| `release-directory` | Absolute path of the downloaded release after a successful verified command. Empty otherwise. Valid only in this job. |
 | `pending-count`   | Number of migrations not yet applied. Empty with `diff`, `args`, a failed probe or a failed verified migration. |
 | `sql`             | SQL that a dry run reported it would execute. Populated when `pr-comment` is enabled and `args` is empty. |
 
@@ -197,6 +198,34 @@ as the sole basis for its drift check. An empty value,
 a missing directory, an unsupported installation, raw `args` or
 `pr-comment: true` stops the step before migration. The job summary omits
 command arguments and CLI output. Restrict access to the step log.
+
+### Using a release from another job
+
+When jobs run on different machines, keep `command: migrate` or `command: diff`.
+Pin the Action to a revision that supports artifact transfers (for example,
+`e1e1d988f822d56d666fbf4313d4874efca1747f`). The earlier revision in the
+local example requires an absolute path. Set the following variable on the
+verified step in a job with `needs: promote`.
+
+```yaml
+env:
+  DBLIFT_RELEASE_DIR: artifact:${{ needs.promote.outputs.artifact }}
+```
+
+The trusted promotion job must upload the parent directory of a **single**
+approved revision and expose the upload step’s `artifact-id` as `artifact`.
+Keep the revision directory name intact. Upload only the release, excluding
+credentials, configuration and the environment’s installation receipt.
+Use a private repository and short retention for sensitive schema metadata.
+
+The Action downloads that exact ID from this workflow run into a fresh
+temporary directory. A missing ID, multiple revisions or a digest mismatch
+stops the step. Approval stays with the protected producer. Never accept an
+artifact ID from a pull request or an untrusted job.
+
+To reuse the release after a successful `diff` step with `id: preview`,
+set `DBLIFT_RELEASE_DIR: ${{ steps.preview.outputs.release-directory }}` on
+the migration step in the same job. The CLI itself takes a local path.
 
 ### Compare before migrating
 

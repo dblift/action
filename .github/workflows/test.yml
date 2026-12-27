@@ -53,6 +53,40 @@ jobs:
       - name: Copy fixture project outside the repository root
         run: cp -r tests/fixtures/project-postgres "$RUNNER_TEMP/smoke-project-postgres"
 
+      - name: Prepare an unapproved release fixture
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/releases/$GITHUB_SHA"
+          mkdir -p "$dir/refs"
+          touch "$dir/approval.json" "$dir/review.json" "$dir/expected-key" "$dir/refs/fixture"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        id: fixture
+        with:
+          name: unapproved-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/releases
+          retention-days: 1
+      - name: Refuse migration when the installed client lacks verified support
+        uses: ./
+        id: blocked
+        continue-on-error: true
+        env:
+          DBLIFT_RELEASE_DIR: artifact:${{ steps.fixture.outputs.artifact-id }}
+        with:
+          command: migrate
+          version: '5.2.0'
+          python-version: '3.12'
+          working-directory: ${{ runner.temp }}/smoke-project-postgres
+      - name: Check refusal before the ordinary migration
+        env:
+          OUTCOME: ${{ steps.blocked.outcome }}
+          STATUS: ${{ steps.blocked.outputs.exit-code }}
+          DIRECTORY: ${{ steps.blocked.outputs.release-directory }}
+          PGPASSWORD: dblift
+        run: |
+          set -euo pipefail
+          [[ $OUTCOME == failure && $STATUS == 2 && -z $DIRECTORY ]]
+          psql -X -h localhost -U dblift -d dblift -Atc "SELECT to_regclass('public.users') IS NULL" | grep -x t
+
       - name: Run dblift action
         id: dblift
         uses: ./

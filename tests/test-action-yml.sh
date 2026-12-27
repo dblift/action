@@ -41,6 +41,7 @@ expected_inputs = {
 
 # Expected outputs
 expected_outputs = {
+    'release-directory',
     'exit-code',
     'pending-count',
     'sql',
@@ -105,6 +106,7 @@ if actual_output_names != expected_outputs:
 
 # Verify output values reference the correct step with matching field name
 expected_output_steps = {
+    'release-directory': 'dblift',
     'exit-code': 'dblift',
     'pending-count': 'dblift',
     'sql': 'plan',

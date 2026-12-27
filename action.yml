@@ -57,9 +57,12 @@ inputs:
     required: false
     default: 'false'
 outputs:
+  release-directory:
+    description: 'Absolute release directory after a successful verified artifact command. Empty otherwise.'
+    value: ${{ steps.dblift.outputs.release-directory }}
   exit-code:
     description: 'Exit status of the CLI or a failed Action check.'
-    value: ${{ steps.dblift.outputs.exit-code }}
+    value: ${{ steps.dblift.outputs.exit-code || steps.artifact.outputs.exit-code || (steps.download.outcome == 'failure' && '2' || '') }}
   pending-count:
     description: 'Number of migrations not yet applied. Empty with `diff`, `args`, a failed probe or a failed verified migration.'
     value: ${{ steps.dblift.outputs.pending-count }}
@@ -73,6 +76,25 @@ runs:
       uses: actions/setup-python@v7
       with:
         python-version: ${{ inputs.python-version }}
+
+    - name: Validate the release artifact request
+      id: artifact
+      shell: bash
+      env:
+        INPUT_COMMAND: ${{ inputs.command }}
+        INPUT_PR_COMMENT: ${{ inputs.pr-comment }}
+        INPUT_ARGS: ${{ inputs.args }}
+      run: '"$GITHUB_ACTION_PATH/scripts/run.sh" prepare-artifact'
+
+    - name: Download the release from this workflow run
+      id: download
+      if: steps.artifact.outputs.id != ''
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        artifact-ids: ${{ steps.artifact.outputs.id }}
+        merge-multiple: true
+        digest-mismatch: error
+        path: ${{ steps.artifact.outputs.path }}
 
     # Caches pip's HTTP wheel cache, not an environment: the key is
     # deliberately package-independent so one cache serves every input
@@ -155,6 +177,7 @@ runs:
       id: dblift
       shell: bash
       env:
+        DBLIFT_ARTIFACT_DIR: ${{ steps.artifact.outputs.path }}
         INPUT_COMMAND: ${{ inputs.command }}
         INPUT_PR_COMMENT: ${{ inputs.pr-comment }}
         INPUT_ARGS: ${{ inputs.args }}
