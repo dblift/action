@@ -138,7 +138,7 @@ import yaml
 examples = re.findall(r"```yaml\n(.*?)```", Path(sys.argv[1]).read_text(), re.S)
 for example in examples:
     yaml.safe_load(example)
-    if "dblift/action@" in example and "dblift/action@870b5f43391ddbb30e8fdd64ace942fee9a3d08c" not in example:
+    if "dblift/action@" in example and "dblift/action@6dabbadcc8adbb5631141f6868d4fee317ffbde1" not in example:
         sys.exit("README example must use a compatible Action revision")
 PYTHON
 
