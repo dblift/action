@@ -12,6 +12,14 @@ inputs:
     description: 'Raw arguments passed to the dblift CLI, split like a shell command line (quotes supported). Overrides `command`. When set, no migration plan is rendered for `pr-comment` and `pending-count` is left empty.'
     required: false
     default: ''
+  versions:
+    description: 'Explicit comma-separated versions to mark, e.g. 43,45. Requires mark-as-executed and command: migrate.'
+    required: false
+    default: ''
+  mark-as-executed:
+    description: 'Verify an existing schema change and record the selected versions without executing their SQL. Requires versions and command: migrate.'
+    required: false
+    default: 'false'
   packages:
     description: 'Full pip requirement specifiers to install, space-separated. Overrides `version` and `extras`.'
     required: false
@@ -64,7 +72,7 @@ outputs:
     description: 'Exit status of the CLI or a failed Action check.'
     value: ${{ steps.dblift.outputs.exit-code || steps.artifact.outputs.exit-code || (steps.download.outcome == 'failure' && '2' || '') }}
   pending-count:
-    description: 'Number of migrations not yet applied. Empty with `diff`, `args`, a failed probe or a failed verified migration.'
+    description: 'Number of migrations not yet applied. Empty with `mark-as-executed`, `diff`, `args`, a failed probe or a failed verified migration.'
     value: ${{ steps.dblift.outputs.pending-count }}
   sql:
     description: 'SQL that a dry run reported it would execute. Only populated when `pr-comment` is `true` and `args` is empty.'
@@ -85,6 +93,8 @@ runs:
       env:
         DBLIFT_LICENSE_KEY: ''
         INPUT_COMMAND: ${{ inputs.command }}
+        INPUT_VERSIONS: ${{ inputs.versions }}
+        INPUT_MARK_AS_EXECUTED: ${{ inputs.mark-as-executed }}
         INPUT_PR_COMMENT: ${{ inputs.pr-comment }}
         INPUT_ARGS: ${{ inputs.args }}
       run: '"$GITHUB_ACTION_PATH/scripts/run.sh" prepare-artifact'
@@ -189,6 +199,8 @@ runs:
       env:
         DBLIFT_ARTIFACT_DIR: ${{ steps.artifact.outputs.path }}
         INPUT_COMMAND: ${{ inputs.command }}
+        INPUT_VERSIONS: ${{ inputs.versions }}
+        INPUT_MARK_AS_EXECUTED: ${{ inputs.mark-as-executed }}
         INPUT_PR_COMMENT: ${{ inputs.pr-comment }}
         INPUT_ARGS: ${{ inputs.args }}
         INPUT_WORKING_DIRECTORY: ${{ inputs.working-directory }}

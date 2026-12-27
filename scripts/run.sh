@@ -23,8 +23,6 @@ set -euo pipefail
 artifact_id=""
 if [[ "${DBLIFT_RELEASE_DIR:-}" == artifact:* ]]; then
   artifact_id=${DBLIFT_RELEASE_DIR#artifact:}
-elif [[ "${1:-}" == prepare-artifact ]]; then
-  exit 0
 fi
 
 cli=("${DBLIFT_BIN:-dblift}")
@@ -47,6 +45,28 @@ trap write_outputs_on_exit EXIT
 
 # shellcheck source=cli.sh
 source "${BASH_SOURCE[0]%/*}/cli.sh"
+
+# Validate before artifact download or a PR preview, and again in the run step.
+mark=${INPUT_MARK_AS_EXECUTED-false}
+if [[ "$mark" != false || -n "${INPUT_VERSIONS:-}" ]]; then
+  if [[ "$mark" != true || -z "${INPUT_VERSIONS:-}" || "${INPUT_COMMAND:-}" != migrate ||
+        -n "${INPUT_ARGS:-}" || "${INPUT_PR_COMMENT:-false}" != false ||
+        -n "${DBLIFT_RELEASE_DIR+x}" || "${DBLIFT_CHECK_DRIFT-true}" != true ]]; then
+    echo "Use versions with mark-as-executed: true and command: migrate. Do not set args, pr-comment, DBLIFT_RELEASE_DIR or disable drift checks." >&2
+    exit 2
+  fi
+  for value in "${INPUT_ENV_NAME:-}" "${INPUT_CONFIG:-}" "${INPUT_SCRIPTS:-}"; do
+    if [[ "$value" == -* || "$value" == *$'\n'* || "$value" == *$'\r'* ]]; then
+      echo "Invalid environment, config or scripts input for verified marking." >&2
+      exit 2
+    fi
+  done
+  export DBLIFT_CHECK_DRIFT=true
+fi
+if [[ "${1:-}" == prepare-artifact && "${DBLIFT_RELEASE_DIR:-}" != artifact:* ]]; then
+  outputs_written=1
+  exit 0
+fi
 
 # Even an empty value means the workflow requires a verified command.
 if [ "${DBLIFT_RELEASE_DIR+x}" ]; then
@@ -126,6 +146,24 @@ ${cmd[*]}"
   # directory inside the caller's checkout on every run. It is inserted at
   # invocation time so the step summary shows the command the user asked for.
   cmd=("${cli[@]}" --log-dir "$RUNNER_TEMP/dblift-logs" "${cmd[@]:1}")
+  if [[ "$mark" == true ]]; then
+    # Never forward private CLI output. Require explicit confirmation of the mark.
+    local response status
+    response=$(invoke_cli "${cmd[@]}" --versions "$INPUT_VERSIONS" --mark-as-executed --format json 2>/dev/null) || exit_code=$?
+    status=$(jq -ser 'select(length == 1) | .[0] |
+      if .success == true and .dry_run == false and (.mark_status == "marked" or .mark_status == "already_marked")
+      then .mark_status
+      elif .success == false and (.mark_status == "unknown" or .mark_status == "committed")
+      then .mark_status else empty end' <<< "$response" 2>/dev/null) || status=""
+    case "$exit_code:$status" in
+      0:marked|0:already_marked) mark_report="DBLift mark: $status" ;;
+      *:committed|*:unknown) mark_report="DBLift mark: $status. Inspect the lock, history and receipt before retrying." ;;
+      *) mark_report="DBLift mark unconfirmed. Check the installed client, selected versions, reference and target history before retrying." ;;
+    esac
+    if [[ "$status" != marked && "$status" != already_marked && "$exit_code" == 0 ]]; then exit_code=2; fi
+    echo "$mark_report"
+    return
+  fi
   if [ "${DBLIFT_RELEASE_DIR+x}" ] && [ "$1" = diff ]; then
     # Only a single validated result may reach the summary. A successful
     # process without a valid report cannot certify the comparison.
@@ -197,8 +235,8 @@ fi
 
 pending_count=""
 
-if [ "${INPUT_COMMAND:-}" = diff ] && [ "${#extra_args[@]}" -eq 0 ]; then
-  : # A comparison has its own script count. Never run a second CLI command.
+if [[ "$mark" == true || ( "${INPUT_COMMAND:-}" == diff && "${#extra_args[@]}" == 0 ) ]]; then
+  : # Neither a verified mark nor a comparison needs a second CLI command.
 elif [ -n "$verified" ] && [ "$exit_code" -ne 0 ]; then
   echo "run.sh: skipping pending-count after failed verified migration" >&2
 elif [ "${#extra_args[@]}" -gt 0 ]; then
@@ -278,7 +316,9 @@ if [ "${INPUT_SUMMARY:-}" = "true" ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
       echo
       echo "**Exit status:** ${exit_code}"
       echo
-      if [ "$INPUT_COMMAND" = diff ]; then
+      if [[ "$mark" == true ]]; then
+        echo "$mark_report"
+      elif [ "$INPUT_COMMAND" = diff ]; then
         echo "$diff_report"
       else
         echo "See the migration step log for details."

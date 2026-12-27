@@ -36,6 +36,10 @@ def main():
         print(os.environ["DBLIFT_RELEASE_DIR"])
     else:
         assert os.environ["DBLIFT_CHECK_DRIFT"] == "true"
+    if "--mark-as-executed" in sys.argv:
+        assert sys.argv.count("--versions") == 1 and "--format" in sys.argv
+        print("private message", file=sys.stderr)
+        print(os.getenv("TEST_REPORT", ""))
     if "diff" in sys.argv:
         print(os.getenv("TEST_REPORT", ""))
     return int(os.getenv("TEST_EXIT", "0"))
@@ -191,3 +195,39 @@ check_run 0 EXPECT_BOTH=1 INPUT_ENV_NAME=prod INPUT_CONFIG=target.yaml
 grep -qx 'pending-count=0' "$GITHUB_OUTPUT"
 test "$(grep -c 'migrate --env prod --config target.yaml' "$tmp/calls")" = 1
 grep -q 'verified mode' "$GITHUB_STEP_SUMMARY"
+
+# A drift-capable installation alone cannot acknowledge manual changes.
+unset DBLIFT_RELEASE_DIR DBLIFT_CHECK_DRIFT
+export INPUT_VERSIONS=43 INPUT_MARK_AS_EXECUTED=true
+check_rejected
+sed 's/supports_verified_migrate = True/supports_verified_mark = True/' "$tmp/compatible.py" > "$factory"
+check_rejected
+sed 's/supports_verified_migrate = True/supports_verified_mark = supports_drift_check = True/' "$tmp/compatible.py" > "$factory"
+for bad in INPUT_MARK_AS_EXECUTED=false INPUT_MARK_AS_EXECUTED= INPUT_MARK_AS_EXECUTED=yes \
+  INPUT_VERSIONS= INPUT_VERSIONS=43,43 INPUT_VERSIONS=1_2 INPUT_VERSIONS=V43 \
+  INPUT_VERSIONS=43,,45 INPUT_VERSIONS=1..2 INPUT_VERSIONS=--help INPUT_VERSIONS=$'43\n45' \
+  INPUT_COMMAND=diff INPUT_PR_COMMENT=true INPUT_ARGS=migrate DBLIFT_CHECK_DRIFT=false \
+  DBLIFT_CHECK_DRIFT= DBLIFT_RELEASE_DIR="$tmp" INPUT_ENV_NAME=--help INPUT_SCRIPTS=--dry-run \
+  INPUT_CONFIG=--version; do
+  check_rejected "$bad"
+done
+
+# Reject a PR preview before the plan step (even when no artifact was requested).
+if INPUT_PR_COMMENT=true bash "$GITHUB_ACTION_PATH/scripts/run.sh" prepare-artifact 2>/dev/null; then exit 1; fi
+test ! -s "$tmp/calls"
+marked='{"success":true,"dry_run":false,"mark_status":"marked","error":"private message"}'
+check_run 0 TEST_REPORT="$marked" INPUT_VERSIONS=43,45.1,46_2A INPUT_ENV_NAME=prod INPUT_CONFIG="private release.yaml" INPUT_SCRIPTS=sql
+grep -q 'migrate .*--versions 43,45.1,46_2A --mark-as-executed --format json' "$tmp/calls"
+grep -q -- '--env prod --config private release.yaml --scripts sql' "$tmp/calls"
+test "$(wc -l < "$tmp/calls" | tr -d ' ')" = 1
+grep -qx 'pending-count=' "$GITHUB_OUTPUT"
+if grep -q 'private' "$tmp/log" "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"; then exit 1; fi
+check_run 0 DBLIFT_CHECK_DRIFT=true TEST_REPORT="${marked/marked/already_marked}"
+grep -q already_marked "$GITHUB_STEP_SUMMARY"
+for report in '' '{}' "$marked"$'\n'"$marked" "${marked/marked/dry_run}" "${marked/true/false}" "${marked/false/true}"; do
+  check_run 2 TEST_REPORT="$report"
+done
+for status in committed unknown; do
+  check_run 1 TEST_EXIT=1 TEST_REPORT="{\"success\":false,\"mark_status\":\"$status\"}"
+  grep -q "$status" "$GITHUB_STEP_SUMMARY"
+done

@@ -57,6 +57,8 @@ step only. An empty environment variable counts as a request for verification.
 | Name                | Description                                                                                                    | Default      |
 | -------------------- | --------------------------------------------------------------------------------------------------------------- | ------------- |
 | `command`            | dblift command to run: `migrate`, `validate`, `info` or `diff`. Ignored when `args` is set. | *(none — set this or `args`)* |
+| `versions`           | Distinct migration versions to mark, separated by commas. Requires `mark-as-executed: true`. | *(empty)* |
+| `mark-as-executed`   | Verify and record existing changes without running migration SQL. Requires `command: migrate` and `versions`. | `false` |
 | `args`               | Raw arguments passed to the dblift CLI, split like a shell command line (quotes supported). Overrides `command`. When set, no migration plan is rendered for `pr-comment` and `pending-count` is left empty. | *(empty)*     |
 | `packages`           | Full pip requirement specifiers to install, space-separated. Overrides `version` and `extras`.                  | *(empty)*     |
 | `version`            | Version of the dblift package to install. Empty installs the latest release.                                   | *(empty)*     |
@@ -76,7 +78,7 @@ step only. An empty environment variable counts as a request for verification.
 | ----------------- | ----------------------------------------------------- |
 | `exit-code`       | CLI exit status, or the Action's status if it rejects the request or a successful command lacks a valid verified report. |
 | `release-directory` | Absolute path of the downloaded release after a successful verified command. Empty otherwise. Valid only in this job. |
-| `pending-count`   | Number of migrations not yet applied. Empty with `diff`, `args`, a failed probe or a failed verified migration. |
+| `pending-count`   | Number of migrations not yet applied. Empty with `mark-as-executed`, `diff`, `args`, a failed probe or a failed verified migration. |
 | `sql`             | SQL that a dry run reported it would execute. Populated when `pr-comment` is enabled and `args` is empty. |
 
 To read `exit-code` in a later step after a failure, set `continue-on-error: true`
@@ -178,6 +180,42 @@ Use this setting only for `command: migrate`. A missing capability, a value
 other than `true`, raw `args` or a PR comment stops the step. Leave the
 variable unset to disable this requirement. A failed check skips the
 pending-count probe. The summary omits arguments and CLI output.
+
+### Recording a manually created index
+
+**Pin an Action commit that declares both inputs below.** Versions through
+`v1.2.0` can ignore them and run an ordinary migration. The example pins
+elsewhere in this README predate this feature.
+
+Use a trusted checkout and compatible pinned packages. Start with a trusted
+local snapshot and a pinned `snapshot.reference` containing the approved
+migration effects. Arrange a window without external DDL. During that window
+only, set `exclusive_ddl: true` in the target's `snapshot.reference` block.
+The migration lock only coordinates DBLift clients.
+
+Use these inputs on the pinned Action step to record V43 and leave V42 pending.
+The Action enables drift checks automatically.
+
+```yaml
+with:
+  command: migrate
+  packages: ${{ vars.DBLIFT_PACKAGES }}
+  versions: '43'
+  mark-as-executed: true
+```
+
+| Request | Result |
+| --- | --- |
+| Oracle or PostgreSQL, one simple `CREATE INDEX` or `CREATE UNIQUE INDEX` per script, full catalog comparison matches within the supported scope | `marked` |
+| Same verified request, latest receipt and history still match, no new drift | `already_marked` |
+| Extra changes, incomplete evidence, strict ordering conflict, mixed SQL, unsupported engine or missing window confirmation | Refused |
+| Incompatible client, only one mark input, raw `args`, PR comment or `DBLIFT_RELEASE_DIR` | Refused before migration |
+
+For multiple versions use canonical identifiers such as `'43,45.1'` without
+spaces or a `V` prefix. Numeric versions use dots. A failed or inconclusive
+attempt fails the step. Check the target history, latest receipt and lock
+before retrying, especially for `unknown` or `committed`. The Action skips
+the pending-count probe and omits raw mark output from logs and summaries.
 
 ### Verified migrations
 
