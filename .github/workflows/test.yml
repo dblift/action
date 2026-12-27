@@ -74,6 +74,7 @@ jobs:
         with:
           command: migrate
           version: '5.2.0'
+          python-version: '3.12'
           working-directory: ${{ runner.temp }}/smoke-project-postgres
       - name: Check refusal before the ordinary migration
         env:

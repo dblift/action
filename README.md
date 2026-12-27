@@ -202,8 +202,10 @@ command arguments and CLI output. Restrict access to the step log.
 ### Using a release from another job
 
 When jobs run on different machines, keep `command: migrate` or `command: diff`.
-On an Action revision that supports artifact transfers, change only the
-environment variable on the step above.
+Pin the Action to a revision that supports artifact transfers (for example,
+`6cbdde08a2b5a420b842faef5b7df933a83da608`). The earlier revision in the
+local example requires an absolute path. Set the following variable on the
+verified step in a job with `needs: promote`.
 
 ```yaml
 env:

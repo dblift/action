@@ -15,10 +15,13 @@ script="$GITHUB_ACTION_PATH/scripts/run.sh"
 
 python3 - "$GITHUB_ACTION_PATH/action.yml" <<'PY'
 import sys, yaml
-steps = yaml.safe_load(open(sys.argv[1]))["runs"]["steps"]
+action = yaml.safe_load(open(sys.argv[1]))
+steps = action["runs"]["steps"]
 by_id = {step["id"]: step for step in steps if "id" in step}
 download, = [s for s in steps if s.get("uses", "").startswith("actions/download-artifact@")]
 assert steps.index(by_id["artifact"]) < steps.index(download) < steps.index(by_id["dblift"])
+assert download.get("id") == "download"
+assert "steps.download.outcome == 'failure' && '2'" in action["outputs"]["exit-code"]["value"]
 assert download["if"] == "steps.artifact.outputs.id != ''"
 assert download["with"] == {
     "artifact-ids": "${{ steps.artifact.outputs.id }}",
