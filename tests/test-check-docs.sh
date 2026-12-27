@@ -76,7 +76,11 @@ for scratch_name in check-docs-scratch.md check-docs-scratch.sh check-docs-scrat
   scratch_rel="tests/fixtures/${scratch_name}"
   scratch_file="$repo_root/$scratch_rel"
 
-  printf '%s\n' "# Scratch file for tests/test-check-docs.sh. Mentions ${planted_token}." > "$scratch_file"
+  token=$planted_token
+  if [[ "$scratch_name" == *.md ]]; then
+    token='DBLIFT_''LICENSE_KEY'
+  fi
+  printf '%s\n' "# Scratch file for tests/test-check-docs.sh. Mentions ${token}." > "$scratch_file"
   git -C "$repo_root" add -- "$scratch_rel"
 
   if bash "$check_script" > /dev/null 2>&1; then

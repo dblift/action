@@ -73,7 +73,9 @@ runs:
   using: 'composite'
   steps:
     - name: Set up Python
-      uses: actions/setup-python@v7
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+      env:
+        DBLIFT_LICENSE_KEY: ''
       with:
         python-version: ${{ inputs.python-version }}
 
@@ -81,6 +83,7 @@ runs:
       id: artifact
       shell: bash
       env:
+        DBLIFT_LICENSE_KEY: ''
         INPUT_COMMAND: ${{ inputs.command }}
         INPUT_PR_COMMENT: ${{ inputs.pr-comment }}
         INPUT_ARGS: ${{ inputs.args }}
@@ -90,6 +93,8 @@ runs:
       id: download
       if: steps.artifact.outputs.id != ''
       uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      env:
+        DBLIFT_LICENSE_KEY: ''
       with:
         artifact-ids: ${{ steps.artifact.outputs.id }}
         merge-multiple: true
@@ -100,7 +105,9 @@ runs:
     # deliberately package-independent so one cache serves every input
     # combination, and pip re-resolves versions on every run.
     - name: Cache pip downloads
-      uses: actions/cache@v6
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      env:
+        DBLIFT_LICENSE_KEY: ''
       with:
         path: ~/.cache/pip
         key: dblift-action-pip-${{ runner.os }}-py${{ inputs.python-version }}
@@ -109,6 +116,7 @@ runs:
       id: install
       shell: bash
       env:
+        DBLIFT_LICENSE_KEY: ''
         INPUT_PACKAGES: ${{ inputs.packages }}
         INPUT_VERSION: ${{ inputs.version }}
         INPUT_EXTRAS: ${{ inputs.extras }}
@@ -137,7 +145,9 @@ runs:
         INPUT_SUMMARY: ${{ inputs.summary }}
         GH_TOKEN: ${{ github.token }}
       run: |
+        set +x
         set -euo pipefail
+        source "$GITHUB_ACTION_PATH/scripts/cli.sh"
 
         # The run step rejects PR comments in verified mode. Never preview
         # SQL or post a comment before that check.
@@ -163,7 +173,7 @@ runs:
         # errexit for everything on the left of `||` -- including inside
         # braces, subshells and functions.
         cd "$INPUT_WORKING_DIRECTORY" &&
-          "$dblift_bin" "${plan_args[@]}" &&
+          invoke_cli "$dblift_bin" "${plan_args[@]}" &&
           "$GITHUB_ACTION_PATH/scripts/plan-sql.sh" "$RUNNER_TEMP/plan.json" > "$RUNNER_TEMP/plan.md" &&
           {
             echo "sql<<${delimiter}"
