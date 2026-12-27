@@ -29,6 +29,7 @@ tool=${0##*/}
 if [[ $tool == dblift || ( $tool == python3 && ${2:-} == */verified.py ) ]]; then
     [[ ${DBLIFT_LICENSE_KEY:-} == "$(<"$RUNNER_TEMP/canary")" ]] || exit 91
     case " $* " in
+        *" --mark-as-executed "*) role=mark; echo '{"success":true,"dry_run":false,"mark_status":"marked"}' ;;
         *" --dry-run "*) role=plan; echo '{}' > "$RUNNER_TEMP/plan.json" ;;
         *" info "*) role=info; echo '{"migrations":[]}' ;;
         *" diff "*) role=diff; echo 'DBLift diff: clean (scripts=0, planned=0, drift=0)' ;;
@@ -63,6 +64,7 @@ INPUT_COMMAND=migrate invoke scripts/run.sh
 INPUT_ARGS=validate invoke scripts/run.sh
 DBLIFT_RELEASE_DIR="$tmp" INPUT_COMMAND=diff invoke scripts/run.sh
 DBLIFT_RELEASE_DIR="$tmp" INPUT_COMMAND=migrate invoke scripts/run.sh
+INPUT_COMMAND=migrate INPUT_VERSIONS=43 INPUT_MARK_AS_EXECUTED=true invoke scripts/run.sh
 if [[ -s $tmp/leaks ]]; then
     echo "Unexpected license inheritance:" >&2
     sort -u "$tmp/leaks" >&2
@@ -72,6 +74,6 @@ if grep -Fqf "$tmp/canary" "$tmp/log" "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"; t
     echo "Unexpected key in logs or outputs" >&2
     exit 1
 fi
-for role in dblift info plan args diff python3 parser diff-summary.py jq tee gh awk; do
+for role in dblift mark info plan args diff python3 parser diff-summary.py jq tee gh awk; do
     grep -qx "$role" "$tmp/seen" || { echo "Missing invocation of $role" >&2; exit 1; }
 done

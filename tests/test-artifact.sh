@@ -30,7 +30,7 @@ assert download["with"] == {
     "merge-multiple": True,
 }
 assert by_id["dblift"]["env"]["DBLIFT_ARTIFACT_DIR"] == download["with"]["path"]
-for key in ("INPUT_COMMAND", "INPUT_ARGS", "INPUT_PR_COMMENT"):
+for key in ("INPUT_COMMAND", "INPUT_ARGS", "INPUT_PR_COMMENT", "INPUT_VERSIONS", "INPUT_MARK_AS_EXECUTED"):
     assert by_id["artifact"]["env"][key] == by_id["dblift"]["env"][key]
 PY
 
@@ -48,6 +48,7 @@ done
 for invalid in INPUT_ARGS=migrate INPUT_PR_COMMENT=true INPUT_COMMAND=info DBLIFT_CHECK_DRIFT=false; do
   reject env "$invalid" bash "$script" prepare-artifact
 done
+reject env INPUT_VERSIONS=43 INPUT_MARK_AS_EXECUTED=true bash "$script" prepare-artifact
 reject env RUNNER_TEMP="$tmp/"$'bad\ninjected=yes' bash "$script" prepare-artifact
 reject bash "$script"
 DBLIFT_RELEASE_DIR=artifact:9007199254740991 bash "$script" prepare-artifact

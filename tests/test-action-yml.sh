@@ -26,6 +26,8 @@ with open(f"{repo_root}/action.yml") as f:
 expected_inputs = {
     'command': None,
     'args': '',
+    'versions': '',
+    'mark-as-executed': 'false',
     'packages': '',
     'version': '',
     'extras': 'postgresql',
