@@ -7,6 +7,8 @@ Semantic Versioning.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-27
+
 ### Security
 
 - Limit license forwarding to CLI invocations. Existing workflows keep their
@@ -15,12 +17,22 @@ Semantic Versioning.
 
 ### Added
 
+- Use `command: diff` to compare schemas without applying migrations.
+  With compatible CLI packages, `DBLIFT_RELEASE_DIR` selects an approved
+  reference for `diff` or `migrate`. The Action checks client support
+  before running either command.
+
 - Verified `diff` and `migrate` can retrieve one release via
   `DBLIFT_RELEASE_DIR=artifact:<id>` from the current workflow run.
   The `release-directory` output enables reuse in the same job.
 
 - `command: migrate` checks for client support when `DBLIFT_CHECK_DRIFT=true`
   is required on a deployment step.
+
+### Changed
+
+- The default installation includes the CLI extra alongside the selected
+  drivers. Explicit `packages` still override the default installation.
 
 ## [1.1.0] - 2026-09-01
 

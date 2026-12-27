@@ -29,7 +29,7 @@ jobs:
           --health-retries 5
     steps:
       - uses: actions/checkout@v5
-      - uses: dblift/action@870b5f43391ddbb30e8fdd64ace942fee9a3d08c
+      - uses: dblift/action@6dabbadcc8adbb5631141f6868d4fee317ffbde1
         with:
           command: migrate
           extras: postgresql
@@ -41,7 +41,8 @@ broken ordering fails the job rather than being written to the database.
 
 ## Upgrading an existing workflow
 
-Update `uses` to the commit shown above before enabling checks. Version
+Use `dblift/action@v1.2.0` or the pinned commit above for license scoping,
+`diff`, verification checks and artifact transfers. Version
 `v1.1.0` supports `config` and `scripts`, but lacks `command: diff` and the
 verification checks. Version `v1.0.1` also lacks `config` and `scripts`.
 Updating the CLI alone can leave a migration unprotected.
@@ -96,7 +97,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: dblift/action@870b5f43391ddbb30e8fdd64ace942fee9a3d08c
+      - uses: dblift/action@6dabbadcc8adbb5631141f6868d4fee317ffbde1
         with:
           command: validate
 ```
@@ -114,7 +115,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: dblift/action@870b5f43391ddbb30e8fdd64ace942fee9a3d08c
+      - uses: dblift/action@6dabbadcc8adbb5631141f6868d4fee317ffbde1
         with:
           command: migrate
           pr-comment: true
@@ -143,7 +144,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: dblift/action@870b5f43391ddbb30e8fdd64ace942fee9a3d08c
+      - uses: dblift/action@6dabbadcc8adbb5631141f6868d4fee317ffbde1
         with:
           command: migrate
           config: dblift.ci.yaml
@@ -165,7 +166,7 @@ CLI packages that support this check. Initialize a trusted snapshot before
 enabling it. Keep the same migration command.
 
 ```yaml
-- uses: dblift/action@870b5f43391ddbb30e8fdd64ace942fee9a3d08c
+- uses: dblift/action@6dabbadcc8adbb5631141f6868d4fee317ffbde1
   env:
     DBLIFT_CHECK_DRIFT: 'true'
   with:
@@ -184,7 +185,7 @@ On a protected deployment runner, set `DBLIFT_RELEASE_DIR` to the absolute
 path of the independently approved release. Keep the same migration command.
 
 ```yaml
-- uses: dblift/action@870b5f43391ddbb30e8fdd64ace942fee9a3d08c
+- uses: dblift/action@6dabbadcc8adbb5631141f6868d4fee317ffbde1
   env:
     DBLIFT_RELEASE_DIR: ${{ vars.DBLIFT_RELEASE_DIR }}
   with:
@@ -202,10 +203,7 @@ command arguments and CLI output. Restrict access to the step log.
 ### Using a release from another job
 
 When jobs run on different machines, keep `command: migrate` or `command: diff`.
-Pin the Action to a revision that supports artifact transfers (for example,
-`e1e1d988f822d56d666fbf4313d4874efca1747f`). The earlier revision in the
-local example requires an absolute path. Set the following variable on the
-verified step in a job with `needs: promote`.
+Set the following variable on the verified step in a job with `needs: promote`.
 
 ```yaml
 env:
@@ -240,7 +238,7 @@ release directory and pinned packages as the verified migration step.
 Set only `DBLIFT_RELEASE_DIR` on this step. A drift flag would reject `diff`.
 
 ```yaml
-- uses: dblift/action@870b5f43391ddbb30e8fdd64ace942fee9a3d08c
+- uses: dblift/action@6dabbadcc8adbb5631141f6868d4fee317ffbde1
   env:
     DBLIFT_RELEASE_DIR: ${{ vars.DBLIFT_RELEASE_DIR }}
   with:
@@ -270,7 +268,7 @@ schema, with placeholder connection values and no secret references. Leave
 `DBLIFT_RELEASE_DIR` and `DBLIFT_CHECK_DRIFT` unset for this step.
 
 ```yaml
-- uses: dblift/action@870b5f43391ddbb30e8fdd64ace942fee9a3d08c
+- uses: dblift/action@6dabbadcc8adbb5631141f6868d4fee317ffbde1
   with:
     packages: ${{ vars.DBLIFT_PACKAGES }}
     config: offline.yaml
@@ -286,7 +284,7 @@ copy of V2. This step leaves the files on the runner without deploying them.
 ### Passing raw arguments
 
 ```yaml
-- uses: dblift/action@870b5f43391ddbb30e8fdd64ace942fee9a3d08c
+- uses: dblift/action@6dabbadcc8adbb5631141f6868d4fee317ffbde1
   with:
     args: 'baseline --baseline-version 3'
 ```
