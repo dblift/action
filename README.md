@@ -29,7 +29,7 @@ jobs:
           --health-retries 5
     steps:
       - uses: actions/checkout@v5
-      - uses: dblift/action@6dabbadcc8adbb5631141f6868d4fee317ffbde1
+      - uses: dblift/action@236ff41c8f855cc236584bb91aa45bddb5d1703d
         with:
           command: migrate
           extras: postgresql
@@ -41,11 +41,12 @@ broken ordering fails the job rather than being written to the database.
 
 ## Upgrading an existing workflow
 
-Use `dblift/action@v1.2.0` or the pinned commit above for license scoping,
-`diff`, verification checks and artifact transfers. Version
-`v1.1.0` supports `config` and `scripts`, but lacks `command: diff` and the
-verification checks. Version `v1.0.1` also lacks `config` and `scripts`.
-Updating the CLI alone can leave a migration unprotected.
+Use `dblift/action@v1.3.0` or the pinned commit above for verified index
+marks. Versions through `v1.2.0` can ignore the new inputs and run an
+ordinary migration. Upgrade the Action before adding these inputs.
+
+Version `v1.2.0` introduced license scoping, `diff`, verification checks and
+artifact transfers. Version `v1.1.0` added `config` and `scripts`.
 
 Keep `command: migrate` and your existing inputs for ordinary upgrades.
 For protected steps, set `DBLIFT_PACKAGES` to compatible pinned pip
@@ -99,7 +100,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: dblift/action@6dabbadcc8adbb5631141f6868d4fee317ffbde1
+      - uses: dblift/action@236ff41c8f855cc236584bb91aa45bddb5d1703d
         with:
           command: validate
 ```
@@ -117,7 +118,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: dblift/action@6dabbadcc8adbb5631141f6868d4fee317ffbde1
+      - uses: dblift/action@236ff41c8f855cc236584bb91aa45bddb5d1703d
         with:
           command: migrate
           pr-comment: true
@@ -146,7 +147,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: dblift/action@6dabbadcc8adbb5631141f6868d4fee317ffbde1
+      - uses: dblift/action@236ff41c8f855cc236584bb91aa45bddb5d1703d
         with:
           command: migrate
           config: dblift.ci.yaml
@@ -168,7 +169,7 @@ CLI packages that support this check. Initialize a trusted snapshot before
 enabling it. Keep the same migration command.
 
 ```yaml
-- uses: dblift/action@6dabbadcc8adbb5631141f6868d4fee317ffbde1
+- uses: dblift/action@236ff41c8f855cc236584bb91aa45bddb5d1703d
   env:
     DBLIFT_CHECK_DRIFT: 'true'
   with:
@@ -183,26 +184,31 @@ pending-count probe. The summary omits arguments and CLI output.
 
 ### Recording a manually created index
 
-**Pin an Action commit that declares both inputs below.** Versions through
-`v1.2.0` can ignore them and run an ordinary migration. The example pins
-elsewhere in this README predate this feature.
+Use a trusted checkout. Pin the DBLift 5.4.0 core, your database driver
+and the 5.1.0 client extensions in `DBLIFT_PACKAGES`. The installed client
+must support both drift checking and verified marking. Supply the license
+as a [step-level secret](#license-scope).
 
-Use a trusted checkout and compatible pinned packages. Start with a trusted
-local snapshot and a pinned `snapshot.reference` containing the approved
-migration effects. Arrange a window without external DDL. During that window
-only, set `exclusive_ddl: true` in the target's `snapshot.reference` block.
+Start with a trusted local snapshot and a pinned `snapshot.reference`
+containing the approved migration effects. Arrange a window without external
+DDL. During that window only, set `exclusive_ddl: true` in the target's
+`snapshot.reference` block.
 The migration lock only coordinates DBLift clients.
 
-Use these inputs on the pinned Action step to record V43 and leave V42 pending.
-The Action enables drift checks automatically.
+Run this step on its own to record V43 and leave V42 pending. A subsequent
+unfiltered migration could apply V42. The Action enables drift checks
+automatically.
 
 ```yaml
-with:
-  command: migrate
-  packages: ${{ vars.DBLIFT_PACKAGES }}
-  versions: '43'
-  mark-as-executed: true
+- uses: dblift/action@236ff41c8f855cc236584bb91aa45bddb5d1703d
+  with:
+    command: migrate
+    packages: ${{ vars.DBLIFT_PACKAGES }}
+    versions: '43'
+    mark-as-executed: 'true'
 ```
+
+After checking the receipt, remove the one-off step and the window confirmation.
 
 | Request | Result |
 | --- | --- |
@@ -223,7 +229,7 @@ On a protected deployment runner, set `DBLIFT_RELEASE_DIR` to the absolute
 path of the independently approved release. Keep the same migration command.
 
 ```yaml
-- uses: dblift/action@6dabbadcc8adbb5631141f6868d4fee317ffbde1
+- uses: dblift/action@236ff41c8f855cc236584bb91aa45bddb5d1703d
   env:
     DBLIFT_RELEASE_DIR: ${{ vars.DBLIFT_RELEASE_DIR }}
   with:
@@ -276,7 +282,7 @@ release directory and pinned packages as the verified migration step.
 Set only `DBLIFT_RELEASE_DIR` on this step. A drift flag would reject `diff`.
 
 ```yaml
-- uses: dblift/action@6dabbadcc8adbb5631141f6868d4fee317ffbde1
+- uses: dblift/action@236ff41c8f855cc236584bb91aa45bddb5d1703d
   env:
     DBLIFT_RELEASE_DIR: ${{ vars.DBLIFT_RELEASE_DIR }}
   with:
@@ -306,7 +312,7 @@ schema, with placeholder connection values and no secret references. Leave
 `DBLIFT_RELEASE_DIR` and `DBLIFT_CHECK_DRIFT` unset for this step.
 
 ```yaml
-- uses: dblift/action@6dabbadcc8adbb5631141f6868d4fee317ffbde1
+- uses: dblift/action@236ff41c8f855cc236584bb91aa45bddb5d1703d
   with:
     packages: ${{ vars.DBLIFT_PACKAGES }}
     config: offline.yaml
@@ -322,7 +328,7 @@ copy of V2. This step leaves the files on the runner without deploying them.
 ### Passing raw arguments
 
 ```yaml
-- uses: dblift/action@6dabbadcc8adbb5631141f6868d4fee317ffbde1
+- uses: dblift/action@236ff41c8f855cc236584bb91aa45bddb5d1703d
   with:
     args: 'baseline --baseline-version 3'
 ```
