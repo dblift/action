@@ -28,6 +28,9 @@ def main():
     if "info" in sys.argv:
         print('{"migrations": []}')
         return 0
+    if os.getenv("EXPECT_BOTH"):
+        assert os.environ["DBLIFT_CHECK_DRIFT"] == "true"
+        assert "DBLIFT_RELEASE_DIR" in os.environ
     if "DBLIFT_RELEASE_DIR" in os.environ:
         assert pathlib.Path(os.environ["DBLIFT_RELEASE_DIR"]).is_dir()
         print(os.environ["DBLIFT_RELEASE_DIR"])
@@ -140,6 +143,12 @@ test "$(wc -l < "$tmp/calls" | tr -d ' ')" = 1
 grep -qx 'pending-count=' "$GITHUB_OUTPUT"
 check_rejected INPUT_PR_COMMENT=true
 
+# An ordinary upgrade still uses the original executable and options,
+# including with a client that lacks protected migration support.
+check_run 5 INPUT_COMMAND=migrate INPUT_ENV_NAME=prod
+grep -q 'migrate --env prod' "$tmp/calls"
+grep -q 'info --format json --env prod' "$tmp/calls"
+
 # Stored drift checks use the same isolated client as a verified release.
 export INPUT_COMMAND=migrate DBLIFT_CHECK_DRIFT=true
 cp "$tmp/compatible.py" "$factory"
@@ -159,8 +168,26 @@ check_run 0 INPUT_SCRIPTS=migrations INPUT_CONFIG="$tmp/private release/db.yaml"
 grep -q 'verified mode' "$GITHUB_STEP_SUMMARY"
 grep -qx 'pending-count=0' "$GITHUB_OUTPUT"
 grep -q 'migrate --config .* --scripts migrations' "$tmp/calls"
+
+# Combined migrations require both capabilities, even though the approved
+# release takes precedence. Neither a partial install nor a bad setting can
+# silently downgrade the request to the other mode.
 export DBLIFT_RELEASE_DIR="$tmp/private release"
 check_rejected
+cp "$tmp/compatible.py" "$factory"
+check_run 2
+test ! -s "$tmp/calls"
+grep -q 'DBLIFT_CHECK_DRIFT' "$tmp/log"
+
 sed 's/supports_verified_migrate = True/supports_verified_migrate = supports_drift_check = True/' "$tmp/compatible.py" > "$factory"
-check_run 0
+check_rejected DBLIFT_RELEASE_DIR=
+for invalid in DBLIFT_CHECK_DRIFT= DBLIFT_CHECK_DRIFT=false INPUT_COMMAND=diff; do
+  check_run 2 "$invalid"
+  test ! -s "$tmp/calls"
+  grep -q 'DBLIFT_CHECK_DRIFT' "$tmp/log"
+  grep -qx 'pending-count=' "$GITHUB_OUTPUT"
+done
+check_run 0 EXPECT_BOTH=1 INPUT_ENV_NAME=prod INPUT_CONFIG=target.yaml
 grep -qx 'pending-count=0' "$GITHUB_OUTPUT"
+test "$(grep -c 'migrate --env prod --config target.yaml' "$tmp/calls")" = 1
+grep -q 'verified mode' "$GITHUB_STEP_SUMMARY"

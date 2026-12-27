@@ -125,6 +125,21 @@ sys.exit(0)
 
 EOF
 
+# Older Action tags can ignore newer inputs or omit the verification checks.
+# Keep the copyable examples pinned to a reviewed, compatible revision.
+python3 - "$repo_root/README.md" <<'PYTHON'
+import re
+import sys
+from pathlib import Path
+import yaml
+
+examples = re.findall(r"```yaml\n(.*?)```", Path(sys.argv[1]).read_text(), re.S)
+for example in examples:
+    yaml.safe_load(example)
+    if "dblift/action@" in example and "dblift/action@870b5f43391ddbb30e8fdd64ace942fee9a3d08c" not in example:
+        sys.exit("README example must use a compatible Action revision")
+PYTHON
+
 # Verify LICENSE is Apache 2.0 text
 if ! grep -q "Licensed under the Apache License, Version 2.0" "${repo_root}/LICENSE"; then
   echo "ERROR: LICENSE does not contain Apache 2.0 text" >&2

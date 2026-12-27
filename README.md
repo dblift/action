@@ -29,7 +29,7 @@ jobs:
           --health-retries 5
     steps:
       - uses: actions/checkout@v5
-      - uses: dblift/action@v1
+      - uses: dblift/action@870b5f43391ddbb30e8fdd64ace942fee9a3d08c
         with:
           command: migrate
           extras: postgresql
@@ -38,6 +38,18 @@ jobs:
 Applying the migrations to the ephemeral Postgres service above *is* the
 check: dblift's `migrate` validates before it applies, so a bad checksum or a
 broken ordering fails the job rather than being written to the database.
+
+## Upgrading an existing workflow
+
+Update `uses` to the commit shown above before enabling checks. Version
+`v1.1.0` supports `config` and `scripts`, but lacks `command: diff` and the
+verification checks. Version `v1.0.1` also lacks `config` and `scripts`.
+Updating the CLI alone can leave a migration unprotected.
+
+Keep `command: migrate` and your existing inputs for ordinary upgrades.
+For protected steps, set `DBLIFT_PACKAGES` to compatible pinned pip
+requirements including the CLI and driver. Set each check on the relevant
+step only. An empty environment variable counts as a request for verification.
 
 ## Inputs
 
@@ -83,7 +95,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: dblift/action@v1
+      - uses: dblift/action@870b5f43391ddbb30e8fdd64ace942fee9a3d08c
         with:
           command: validate
 ```
@@ -101,7 +113,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: dblift/action@v1
+      - uses: dblift/action@870b5f43391ddbb30e8fdd64ace942fee9a3d08c
         with:
           command: migrate
           pr-comment: true
@@ -130,7 +142,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: dblift/action@v1
+      - uses: dblift/action@870b5f43391ddbb30e8fdd64ace942fee9a3d08c
         with:
           command: migrate
           config: dblift.ci.yaml
@@ -152,11 +164,12 @@ CLI packages that support this check. Initialize a trusted snapshot before
 enabling it. Keep the same migration command.
 
 ```yaml
-env:
-  DBLIFT_CHECK_DRIFT: 'true'
-with:
-  command: migrate
-  packages: ${{ vars.DBLIFT_PACKAGES }}
+- uses: dblift/action@870b5f43391ddbb30e8fdd64ace942fee9a3d08c
+  env:
+    DBLIFT_CHECK_DRIFT: 'true'
+  with:
+    command: migrate
+    packages: ${{ vars.DBLIFT_PACKAGES }}
 ```
 
 Use this setting only for `command: migrate`. A missing capability, a value
@@ -166,19 +179,24 @@ pending-count probe. The summary omits arguments and CLI output.
 
 ### Verified migrations
 
-On a protected deployment runner, set `DBLIFT_RELEASE_DIR` on the migration
-step to the absolute path of the approved release directory. Use
-`command: migrate` and pin the compatible CLI packages with `packages`.
-This requires an Action revision containing this check and an installation
-that supports verified migrations.
+On a protected deployment runner, set `DBLIFT_RELEASE_DIR` to the absolute
+path of the independently approved release. Keep the same migration command.
 
-Use the release directory for a deployment against independently approved
-references. If both settings are present the client must support both, and
-the approved release takes precedence. With neither setting, the Action uses
-ordinary migration behavior. An empty value, a missing directory, an
-unsupported installation, raw `args` or `pr-comment: true` stops the step before
-migration. The job summary omits command arguments and CLI output in this
-mode. Restrict access to the step log and keep previews in a separate job.
+```yaml
+- uses: dblift/action@870b5f43391ddbb30e8fdd64ace942fee9a3d08c
+  env:
+    DBLIFT_RELEASE_DIR: ${{ vars.DBLIFT_RELEASE_DIR }}
+  with:
+    command: migrate
+    packages: ${{ vars.DBLIFT_PACKAGES }}
+```
+
+Use one verification setting per step. If both are set on `migrate`, the
+Action requires both capabilities. The CLI uses the approved reference
+as the sole basis for its drift check. An empty value,
+a missing directory, an unsupported installation, raw `args` or
+`pr-comment: true` stops the step before migration. The job summary omits
+command arguments and CLI output. Restrict access to the step log.
 
 ### Compare before migrating
 
@@ -190,14 +208,15 @@ exit codes, including 1 for differences or a failed comparison.
 
 For a read-only comparison on a protected runner, use the same approved
 release directory and pinned packages as the verified migration step.
-Add these fields to the step that calls the pinned Action.
+Set only `DBLIFT_RELEASE_DIR` on this step. A drift flag would reject `diff`.
 
 ```yaml
-env:
-  DBLIFT_RELEASE_DIR: ${{ vars.DBLIFT_RELEASE_DIR }}
-with:
-  command: diff
-  packages: ${{ vars.DBLIFT_PACKAGES }}
+- uses: dblift/action@870b5f43391ddbb30e8fdd64ace942fee9a3d08c
+  env:
+    DBLIFT_RELEASE_DIR: ${{ vars.DBLIFT_RELEASE_DIR }}
+  with:
+    command: diff
+    packages: ${{ vars.DBLIFT_PACKAGES }}
 ```
 
 | Verified result | Exit | Meaning |
@@ -222,7 +241,7 @@ schema, with placeholder connection values and no secret references. Leave
 `DBLIFT_RELEASE_DIR` and `DBLIFT_CHECK_DRIFT` unset for this step.
 
 ```yaml
-- uses: dblift/action@v1
+- uses: dblift/action@870b5f43391ddbb30e8fdd64ace942fee9a3d08c
   with:
     packages: ${{ vars.DBLIFT_PACKAGES }}
     config: offline.yaml
@@ -238,7 +257,7 @@ copy of V2. This step leaves the files on the runner without deploying them.
 ### Passing raw arguments
 
 ```yaml
-- uses: dblift/action@v1
+- uses: dblift/action@870b5f43391ddbb30e8fdd64ace942fee9a3d08c
   with:
     args: 'baseline --baseline-version 3'
 ```
