@@ -19,6 +19,13 @@
 #   DBLIFT_BIN - dblift executable to invoke (default: dblift)
 set -euo pipefail
 
+artifact_id=""
+if [[ "${DBLIFT_RELEASE_DIR:-}" == artifact:* ]]; then
+  artifact_id=${DBLIFT_RELEASE_DIR#artifact:}
+elif [[ "${1:-}" == prepare-artifact ]]; then
+  exit 0
+fi
+
 cli=("${DBLIFT_BIN:-dblift}")
 
 # The exit-code and pending-count outputs are part of the Action's contract on
@@ -39,7 +46,13 @@ trap write_outputs_on_exit EXIT
 
 # Even an empty value means the workflow requires a verified command.
 if [ "${DBLIFT_RELEASE_DIR+x}" ]; then
-  if [[ "$DBLIFT_RELEASE_DIR" != /* || ! -d "$DBLIFT_RELEASE_DIR" ]]; then
+  if [[ "$DBLIFT_RELEASE_DIR" == artifact:* ]]; then
+    # download-artifact parses IDs as JavaScript numbers.
+    if [[ ! "$artifact_id" =~ ^[1-9][0-9]{0,15}$ ]] || (( artifact_id > 9007199254740991 )); then
+      echo "DBLIFT_RELEASE_DIR requires one positive artifact ID." >&2
+      exit 2
+    fi
+  elif [[ "$DBLIFT_RELEASE_DIR" != /* || ! -d "$DBLIFT_RELEASE_DIR" ]]; then
     echo "DBLIFT_RELEASE_DIR must name an absolute release directory." >&2
     exit 2
   fi
@@ -53,6 +66,20 @@ if [ "${DBLIFT_CHECK_DRIFT+x}" ]; then
     echo "DBLIFT_CHECK_DRIFT=true requires command: migrate without args or pr-comment." >&2
     exit 2
   fi
+fi
+if [[ "${1:-}" == prepare-artifact ]]; then
+  if [[ "$RUNNER_TEMP" != /* || "$RUNNER_TEMP" == *$'\n'* || "$RUNNER_TEMP" == *$'\r'* ]]; then
+    echo "Invalid runner temporary directory." >&2
+    exit 2
+  fi
+  directory=$(mktemp -d "$RUNNER_TEMP/dblift-release.XXXXXXXX")
+  printf 'id=%s\npath=%s\n' "$artifact_id" "$directory" >> "$GITHUB_OUTPUT"
+  outputs_written=1
+  exit 0
+fi
+if [ -n "$artifact_id" ]; then
+  DBLIFT_RELEASE_DIR=$(python3 -I "$GITHUB_ACTION_PATH/scripts/release-directory.py")
+  export DBLIFT_RELEASE_DIR
 fi
 verified="${DBLIFT_RELEASE_DIR+x}${DBLIFT_CHECK_DRIFT+x}"
 if [ -n "$verified" ]; then
@@ -198,6 +225,9 @@ fi
 {
   echo "exit-code=${exit_code}"
   echo "pending-count=${pending_count}"
+  if [ -n "$artifact_id" ] && [ "$exit_code" -eq 0 ]; then
+    printf 'release-directory=%s\n' "$DBLIFT_RELEASE_DIR"
+  fi
 } >> "$GITHUB_OUTPUT"
 outputs_written=1
 

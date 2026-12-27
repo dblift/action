@@ -9,6 +9,10 @@ Semantic Versioning.
 
 ### Added
 
+- Verified `diff` and `migrate` can retrieve one release via
+  `DBLIFT_RELEASE_DIR=artifact:<id>` from the current workflow run.
+  The `release-directory` output enables reuse in the same job.
+
 - `command: migrate` checks for client support when `DBLIFT_CHECK_DRIFT=true`
   is required on a deployment step.
 
