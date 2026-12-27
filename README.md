@@ -185,7 +185,7 @@ pending-count probe. The summary omits arguments and CLI output.
 ### Recording a manually created index
 
 Use a trusted checkout. Pin the DBLift 5.4.0 core, your database driver
-and the 6.0.0 client extensions in `DBLIFT_PACKAGES`. The installed client
+and the 5.1.0 client extensions in `DBLIFT_PACKAGES`. The installed client
 must support both drift checking and verified marking. Supply the license
 as a [step-level secret](#license-scope).
 

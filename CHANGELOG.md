@@ -22,7 +22,7 @@ Semantic Versioning.
 
 Upgrade the Action before adding the new inputs. Versions through
 `v1.2.0` can ignore them and run an ordinary migration. For verified
-marks, pin the DBLift 5.4.0 core and compatible 6.0.0 client extensions.
+marks, pin the DBLift 5.4.0 core and compatible 5.1.0 client extensions.
 Use an approved reference and a window free of external DDL. Ordinary
 migration steps require no changes.
 
