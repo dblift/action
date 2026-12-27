@@ -203,7 +203,7 @@ command arguments and CLI output. Restrict access to the step log.
 
 When jobs run on different machines, keep `command: migrate` or `command: diff`.
 Pin the Action to a revision that supports artifact transfers (for example,
-`6cbdde08a2b5a420b842faef5b7df933a83da608`). The earlier revision in the
+`e1e1d988f822d56d666fbf4313d4874efca1747f`). The earlier revision in the
 local example requires an absolute path. Set the following variable on the
 verified step in a job with `needs: promote`.
 
