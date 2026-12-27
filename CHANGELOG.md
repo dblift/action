@@ -7,6 +7,25 @@ Semantic Versioning.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-27
+
+### Added
+
+- Record an existing simple index on Oracle or PostgreSQL with
+  `command: migrate`, `versions: '43'` and `mark-as-executed: 'true'`.
+  The Action requires drift checking and verified marking support before
+  invoking the command. A confirmed retry reports `already_marked`.
+- Verified marks skip the pending-count probe and keep raw CLI output
+  out of logs and summaries.
+
+### Upgrading
+
+Upgrade the Action before adding the new inputs. Versions through
+`v1.2.0` can ignore them and run an ordinary migration. For verified
+marks, pin the DBLift 5.4.0 core and compatible 6.0.0 client extensions.
+Use an approved reference and a window free of external DDL. Ordinary
+migration steps require no changes.
+
 ## [1.2.0] - 2026-12-27
 
 ### Security
