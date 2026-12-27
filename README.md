@@ -295,6 +295,18 @@ copy of V2. This step leaves the files on the runner without deploying them.
 split like a shell command line, so quoted values containing spaces survive
 intact.
 
+## License scope
+
+If your installation needs a license, supply its secret in the calling step’s
+`env` only. Keep it out of workflow and job defaults, CLI arguments and files.
+No new input is required. The Action forwards the value to the CLI, including
+dry runs and status checks. Setup, package installation, artifact downloads,
+caching, reporting and comment helpers do not inherit the value.
+
+Use a trusted runner and pinned packages. Code installed into the CLI runs
+with its privileges. The test override `DBLIFT_BIN` is rejected when a key
+is present.
+
 ## How it works
 
 The Action installs `dblift[cli]` with your database extras, for example

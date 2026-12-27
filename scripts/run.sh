@@ -17,6 +17,7 @@
 #
 # Test-only hook, not used in production:
 #   DBLIFT_BIN - dblift executable to invoke (default: dblift)
+set +x
 set -euo pipefail
 
 artifact_id=""
@@ -43,6 +44,9 @@ write_outputs_on_exit() {
   fi
 }
 trap write_outputs_on_exit EXIT
+
+# shellcheck source=cli.sh
+source "${BASH_SOURCE[0]%/*}/cli.sh"
 
 # Even an empty value means the workflow requires a verified command.
 if [ "${DBLIFT_RELEASE_DIR+x}" ]; then
@@ -125,7 +129,7 @@ ${cmd[*]}"
   if [ "${DBLIFT_RELEASE_DIR+x}" ] && [ "$1" = diff ]; then
     # Only a single validated result may reach the summary. A successful
     # process without a valid report cannot certify the comparison.
-    "${cmd[@]}" > "$capture_file" || exit_code=$?
+    invoke_cli "${cmd[@]}" > "$capture_file" || exit_code=$?
     if ! diff_report=$(python3 -I "$GITHUB_ACTION_PATH/scripts/diff-summary.py" "$exit_code" < "$capture_file"); then
       diff_report="DBLift diff: unavailable"
       if [ "$exit_code" -eq 0 ]; then exit_code=2; fi
@@ -135,7 +139,7 @@ ${cmd[*]}"
   fi
 
   set +e
-  "${cmd[@]}" 2>&1 | tee -a "$capture_file"
+  invoke_cli "${cmd[@]}" 2>&1 | tee -a "$capture_file"
   exit_code="${PIPESTATUS[0]}"
   set -e
 }
@@ -211,7 +215,7 @@ else
     probe_cmd+=(--scripts "$INPUT_SCRIPTS")
   fi
 
-  if ! info_json=$("${probe_cmd[@]}"); then
+  if ! info_json=$(invoke_cli "${probe_cmd[@]}"); then
     echo "run.sh: pending-count probe failed: 'dblift info --format json' exited non-zero" >&2
   elif ! parsed=$(printf '%s' "$info_json" | jq '[.migrations[] | select(.status == "PENDING")] | length' 2>&1); then
     echo "run.sh: pending-count probe failed: could not parse 'dblift info' output as JSON: $parsed" >&2

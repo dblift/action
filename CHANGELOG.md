@@ -7,6 +7,12 @@ Semantic Versioning.
 
 ## [Unreleased]
 
+### Security
+
+- Limit license forwarding to CLI invocations. Existing workflows keep their
+  step-level secret. Combining a license with the test-only binary override
+  now fails before execution.
+
 ### Added
 
 - Verified `diff` and `migrate` can retrieve one release via
