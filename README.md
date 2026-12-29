@@ -124,9 +124,9 @@ with:
 ```
 
 Grant `pull-requests: write` to post a comment. Keep configuration and the
-package list under maintainer control. Use a
-disposable runner with no production credentials. Never give untrusted PR
-code a write token or secrets. For a read-only workflow, omit `pr-comment`
+package list under maintainer control. Use a disposable runner with no
+production credentials. Never give untrusted PR code a write token or
+secrets. For a read-only workflow, omit `pr-comment`
 and use the job summary.
 
 The Action runs the command once. It derives `pending-count`, findings and

@@ -127,7 +127,26 @@ capture_file="$RUNNER_TEMP/dblift-run-output.log"
 
 exit_code=0
 ran_commands=""
-review_file=""
+
+run_review() {
+  local response review_file exit_code=0
+  review_file=$(mktemp "$RUNNER_TEMP/dblift-review.XXXXXXXX")
+  response=$(mktemp "$RUNNER_TEMP/dblift-report.XXXXXXXX")
+  unset GH_TOKEN GITHUB_TOKEN
+  invoke_cli "$@" > "$response" 2>/dev/null || exit_code=$?
+  if ! python3 -I "$GITHUB_ACTION_PATH/scripts/review.py" "$INPUT_COMMAND" "$exit_code" < "$response" > "$review_file" 2>/dev/null; then
+    echo "DBLift $INPUT_COMMAND: report unavailable" > "$review_file"
+    cat "$review_file" >&2
+    if [[ "$exit_code" == 0 ]]; then exit_code=2; fi
+  fi
+  rm -f "$response"
+  printf 'exit-code=%s\nreview=%s\n' "$exit_code" "$review_file" >> "$GITHUB_OUTPUT"
+  outputs_written=1
+  if [[ "${INPUT_SUMMARY:-}" == true && -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+    cat "$review_file" >> "$GITHUB_STEP_SUMMARY"
+  fi
+  exit "$exit_code"
+}
 
 run_dblift() {
   local cmd=("${cli[0]}" "$@")
@@ -153,24 +172,9 @@ ${cmd[*]}"
   # directory inside the caller's checkout on every run. It is inserted at
   # invocation time so the step summary shows the command the user asked for.
   cmd=("${cli[@]}" --log-dir "$RUNNER_TEMP/dblift-logs" "${cmd[@]:1}")
-  if [[ -n "$review_file" ]]; then
-    local response
-    response=$(mktemp "$RUNNER_TEMP/dblift-report.XXXXXXXX")
-    unset GH_TOKEN GITHUB_TOKEN
-    invoke_cli "${cmd[@]}" > "$response" 2>/dev/null || exit_code=$?
-    if ! python3 -I "$GITHUB_ACTION_PATH/scripts/review.py" "$INPUT_COMMAND" "$exit_code" < "$response" > "$review_file" 2>/dev/null; then
-      echo "DBLift $INPUT_COMMAND: report unavailable" > "$review_file"
-      cat "$review_file" >&2
-      if [[ "$exit_code" == 0 ]]; then exit_code=2; fi
-    fi
-    rm -f "$response"
-    printf 'exit-code=%s\nreview=%s\n' "$exit_code" "$review_file" >> "$GITHUB_OUTPUT"
-    outputs_written=1
-    if [[ "${INPUT_SUMMARY:-}" == true && -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
-      cat "$review_file" >> "$GITHUB_STEP_SUMMARY"
-    fi
-    exit "$exit_code"
-  fi
+  case "${#extra_args[@]}:$1" in
+    0:plan|0:preflight) run_review "${cmd[@]}" ;;
+  esac
   if [[ "$mark" == true ]]; then
     # Never forward private CLI output. Require explicit confirmation of the mark.
     local response status
@@ -232,7 +236,6 @@ if [ "${#extra_args[@]}" -gt 0 ]; then
 else
   case "${INPUT_COMMAND:-}" in
     plan|preflight)
-      review_file=$(mktemp "$RUNNER_TEMP/dblift-review.XXXXXXXX")
       review_args=("$INPUT_COMMAND" --format json)
       if [[ "$rehearse" == true ]]; then review_args+=(--rehearse-rollback); fi
       run_dblift "${review_args[@]}"

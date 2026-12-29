@@ -11,8 +11,8 @@
 #             what scripts/comment.sh would have posted, after the script
 #             itself has exited and cleaned up its own temp files.
 #   GH_MODE - selects the canned response:
-#               empty    - the "find existing comment" call returns no id
-#               existing - the "find existing comment" call returns id 4242
+#               empty    - the comment list has no entries
+#               existing - the comment list includes bot and user comments
 #               fail     - every invocation exits 1
 set -euo pipefail
 
@@ -33,20 +33,28 @@ if [ "${GH_MODE:-}" = "fail" ]; then
   exit 1
 fi
 
-# The "find existing comment" call is the only one carrying --jq; the
-# create/update calls just need to succeed.
-is_list_call=0
-for arg in "$@"; do
-  if [ "$arg" = "--jq" ]; then
-    is_list_call=1
-    break
-  fi
-done
-
-if [ "$is_list_call" -eq 1 ]; then
-  if [ "${GH_MODE:-}" = "existing" ]; then
-    echo "4242"
-  fi
-else
-  echo '{"id": 1}'
-fi
+case " $* " in
+  *' --jq '*)
+    echo 'mock gh: --slurp is not supported with --jq' >&2
+    exit 1
+    ;;
+  *' --paginate --slurp '*)
+    if [ "${GH_MODE:-}" = "existing" ]; then
+      cat <<'JSON'
+[
+  [
+    {"id":7,"user":{"login":"octocat"},"body":"Quoting <!-- dblift-action -->"},
+    {"id":8,"user":{"login":"octocat"},"body":"<!-- dblift-action -->\nUser comment"},
+    {"id":9,"user":{"login":"github-actions[bot]"},"body":"Quoting <!-- dblift-action -->"}
+  ],
+  [{"id":4242,"user":{"login":"github-actions[bot]"},"body":"<!-- dblift-action -->\nFirst review"}],
+  [{"id":5252,"user":{"login":"github-actions[bot]"},"body":"<!-- dblift-action -->\nLater review"}]
+]
+JSON
+    else
+      echo '[[]]'
+    fi
+    ;;
+  *' -X '*) echo '{"id": 1}' ;;
+  *) echo 'mock gh: unexpected arguments' >&2; exit 1 ;;
+esac

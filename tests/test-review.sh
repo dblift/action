@@ -53,6 +53,19 @@ grep -qx 'pending-count=1' "$GITHUB_OUTPUT"
 grep -qi 'replay.*SKIPPED' "$GITHUB_STEP_SUMMARY"
 grep -qi 'rollback.*NOT RUN' "$GITHUB_STEP_SUMMARY"
 
+INPUT_REHEARSE_ROLLBACK=true check preflight 0 0 <<'JSON'
+{
+  "command":"preflight", "success":true, "summary":{"error":0,"warning":0,"info":0}, "findings":[],
+  "metadata":{"replayed_scripts":["V2__rename.sql"], "phases":[
+    {"name":"plan","status":"PASS","metadata":{"pending":1,"repeatables_pending":0}},
+    {"name":"replay","status":"PASS"},
+    {"name":"rollback","status":"PASS","metadata":{"results":[{"migrations":[{"script":"U2__rename.sql"}]}]}}
+  ]}
+}
+JSON
+grep -q 'U2__rename.sql' "$GITHUB_STEP_SUMMARY"
+grep -qi 'rollback.*PASS' "$GITHUB_STEP_SUMMARY"
+
 check plan 0 2 <<< 'private-invalid'
 check preflight 0 2 <<< '{"command":"plan","success":true}'
 
