@@ -12,6 +12,8 @@ Semantic Versioning.
 - Use `command: plan` or `command: preflight` with a compatible CLI to
   review the report in the job summary and optional PR comment. Set
   `rehearse-rollback: true` with preflight to check undo.
+- Show review findings in expandable detail and annotate SQL lines
+  when the report and checkout establish the location.
 
 ## [1.3.0] - 2026-12-27
 

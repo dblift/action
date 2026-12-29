@@ -134,7 +134,7 @@ run_review() {
   response=$(mktemp "$RUNNER_TEMP/dblift-report.XXXXXXXX")
   unset GH_TOKEN GITHUB_TOKEN
   invoke_cli "$@" --output "$response" > /dev/null 2>&1 || exit_code=$?
-  if ! python3 -I "$GITHUB_ACTION_PATH/scripts/review.py" "$INPUT_COMMAND" "$exit_code" < "$response" > "$review_file" 2>/dev/null; then
+  if ! python3 -I "$GITHUB_ACTION_PATH/scripts/review.py" "$INPUT_COMMAND" "$exit_code" "$review_file" < "$response" 2>/dev/null; then
     echo "DBLift $INPUT_COMMAND: report unavailable" > "$review_file"
     cat "$review_file" >&2
     if [[ "$exit_code" == 0 ]]; then exit_code=2; fi
