@@ -280,19 +280,16 @@ CHANGE = {
 
 
 def change_label(findings, pending):
-    if pending != 1:
+    entries = [(token(f.get("code")), f.get("file")) for f in findings]
+    impacts = [(code, file) for code, file in entries if code.startswith("impact.")]
+    if pending != 1 or len(impacts) > 1:
         return ""
-    codes = {(token(f.get("code")), f.get("file")) for f in findings if isinstance(f.get("file"), str)}
-    labels = set()
-    for finding in findings:
-        code = token(finding.get("code"))
-        if code in CHANGE:
-            labels.add(CHANGE[code])
-        elif code.startswith("impact."):
-            # A generic impact may corroborate a more specific SQL rule for this script.
-            sql_rule = {"impact.alter.rename": "rename-column", "impact.drop.data-loss": "drop-table"}.get(code)
-            file = finding.get("file")
-            if not isinstance(file, str) or (sql_rule, file) not in codes:
+    labels = {CHANGE[code] for code, _ in entries if code in CHANGE}
+    if impacts:
+        code, file = impacts[0]
+        if code not in CHANGE:
+            rule = {"impact.alter.rename": "rename-column", "impact.drop.data-loss": "drop-table"}.get(code)
+            if not isinstance(file, str) or (rule, file) not in entries:
                 return ""
     return labels.pop() if len(labels) == 1 else ""
 

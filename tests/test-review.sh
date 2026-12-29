@@ -192,6 +192,17 @@ JSON
 if grep -q 'Create table' "$GITHUB_STEP_SUMMARY"; then echo "Misleading change label"; checks=1; fi
 [[ $checks == 0 ]] || exit 1
 
+# One column rename rule cannot describe two separate rename statements.
+check plan 0 0 <<'JSON'
+{"command":"plan","success":true,"summary":{"error":0,"warning":1,"info":2},
+ "metadata":{"pending":[{"script":"V3__change.sql"}],"repeatables_pending":[]},
+ "findings":[{"severity":"warning","code":"rename-column","file":"V3__change.sql"},
+             {"severity":"info","code":"impact.alter.rename","file":"V3__change.sql","details":{"statement_index":0}},
+             {"severity":"info","code":"impact.alter.rename","file":"V3__change.sql","details":{"statement_index":1}}]}
+JSON
+if grep -q 'Rename column' "$GITHUB_STEP_SUMMARY"; then echo "Single-change label for two statements"; exit 1; fi
+grep -q 'rename-column' "$GITHUB_STEP_SUMMARY"
+
 # A line in the worktree is useful only when the PR commit contains that content.
 printf '%s\n' '-- changed locally' >> "$GITHUB_WORKSPACE/db/V3__change.sql"
 check plan 0 0 <<'JSON'
