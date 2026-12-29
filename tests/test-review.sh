@@ -11,6 +11,15 @@ cat > "$DBLIFT_BIN" <<'CLI'
 #!/bin/bash
 echo "$*" >> "$RUNNER_TEMP/calls"
 echo private-diagnostic >&2
+# Managed replay also writes human-readable output to stdout.
+echo private-replay-banner
+while [[ $# -gt 0 ]]; do
+  if [[ $1 == --output ]]; then
+    cp "$RUNNER_TEMP/report" "$2"
+    break
+  fi
+  shift
+done
 cat "$RUNNER_TEMP/report"
 exit "$STATUS"
 CLI
