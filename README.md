@@ -133,7 +133,16 @@ The Action runs the command once. It derives `pending-count`, findings and
 phase results from the JSON report. Check the replay and rollback statuses
 separately. A failed check still fails the step when the comment is posted.
 An invalid report from a successful command fails the step with exit 2.
-The comment and summary omit raw SQL, diagnostic messages and full paths.
+Expand the findings to see rule IDs, affected scripts and suggested
+checks. For example, a column rename calls for an application cutover.
+The summary distinguishes a failed replay from a failed undo. A skipped
+phase provides no rehearsal evidence.
+
+When a finding identifies a line in a matching SQL file in the checkout,
+the Action also emits a GitHub warning or error annotation. Review it in
+Checks or on a changed line in Files changed. No comment permission is
+needed for annotations. Findings without a verified location stay in the
+summary. The Action omits raw SQL, database messages and machine paths.
 
 ### Post the dry-run SQL as a pull request comment
 
