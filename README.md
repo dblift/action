@@ -57,7 +57,8 @@ step only. An empty environment variable counts as a request for verification.
 
 | Name                | Description                                                                                                    | Default      |
 | -------------------- | --------------------------------------------------------------------------------------------------------------- | ------------- |
-| `command`            | dblift command to run: `migrate`, `validate`, `info` or `diff`. Ignored when `args` is set. | *(none — set this or `args`)* |
+| `command`            | dblift command to run: `migrate`, `validate`, `info`, `diff`, `plan` or `preflight`. Ignored when `args` is set. | *(none — set this or `args`)* |
+| `rehearse-rollback`  | Ask `preflight` to rehearse undo in the disposable database. Requires `command: preflight` without `args`. | `false` |
 | `versions`           | Distinct migration versions to mark, separated by commas. Requires `mark-as-executed: true`. | *(empty)* |
 | `mark-as-executed`   | Verify and record existing changes without running migration SQL. Requires `command: migrate` and `versions`. | `false` |
 | `args`               | Raw arguments passed to the dblift CLI, split like a shell command line (quotes supported). Overrides `command`. When set, no migration plan is rendered for `pr-comment` and `pending-count` is left empty. | *(empty)*     |
@@ -71,16 +72,16 @@ step only. An empty environment variable counts as a request for verification.
 | `scripts`            | Path to the migrations directory, relative to `working-directory`, passed as `--scripts <path>`. Empty uses default discovery. | *(empty)*     |
 | `index-url`          | Alternative pip index URL.                                                                                      | *(empty)*     |
 | `summary`            | Write the result to the GitHub step summary.                                                                    | `true`        |
-| `pr-comment`         | Post the migration plan as a pull request comment. Incompatible with `command: diff`.                                                              | `false`       |
+| `pr-comment`         | Post the dry run or review report as one updated PR comment. Incompatible with `command: diff`.                                                              | `false`       |
 
 ## Outputs
 
 | Name             | Description                                        |
 | ----------------- | ----------------------------------------------------- |
-| `exit-code`       | CLI exit status, or the Action's status if it rejects the request or a successful command lacks a valid verified report. |
+| `exit-code`       | CLI exit status, or the Action's status if it rejects the request or a successful command lacks a valid review or verification report. |
 | `release-directory` | Absolute path of the downloaded release after a successful verified command. Empty otherwise. Valid only in this job. |
 | `pending-count`   | Number of migrations not yet applied. Empty with `mark-as-executed`, `diff`, `args`, a failed probe or a failed verified migration. |
-| `sql`             | SQL that a dry run reported it would execute. Populated when `pr-comment` is enabled and `args` is empty. |
+| `sql`             | SQL that a dry run reported it would execute. Populated for `migrate`, `validate` and `info` when `pr-comment` is enabled and `args` is empty. |
 
 To read `exit-code` in a later step after a failure, set `continue-on-error: true`
 on the step that calls this Action.
@@ -105,7 +106,36 @@ jobs:
           command: validate
 ```
 
-### Post the migration plan as a pull request comment
+### Review a migration before deployment
+
+Choose `plan` for a snapshot comparison or `preflight` to rehearse the
+migrations in a disposable database. Use an Action revision and CLI packages
+that support the selected command. The default installation alone does not
+provide these commands. For example, with a trusted snapshot and replay
+container configured in `ci.yaml`, use these step inputs:
+
+```yaml
+with:
+  command: preflight
+  config: ci.yaml
+  packages: ${{ vars.DBLIFT_PACKAGES }}
+  rehearse-rollback: true
+  pr-comment: true
+```
+
+Grant `pull-requests: write` to post a comment. Keep configuration and the
+package list under maintainer control. Use a
+disposable runner with no production credentials. Never give untrusted PR
+code a write token or secrets. For a read-only workflow, omit `pr-comment`
+and use the job summary.
+
+The Action runs the command once. It derives `pending-count`, findings and
+phase results from the JSON report. Check the replay and rollback statuses
+separately. A failed check still fails the step when the comment is posted.
+An invalid report from a successful command fails the step with exit 2.
+The comment and summary omit raw SQL, diagnostic messages and full paths.
+
+### Post the dry-run SQL as a pull request comment
 
 ```yaml
 on: pull_request

@@ -92,7 +92,12 @@ expected_env_by_step = {
         'INPUT_SCRIPTS',
         'INPUT_SUMMARY',
     },
+    'artifact': {
+        'INPUT_COMMAND', 'INPUT_VERSIONS', 'INPUT_MARK_AS_EXECUTED', 'INPUT_PR_COMMENT',
+        'INPUT_ARGS', 'INPUT_REHEARSE_ROLLBACK',
+    },
     'dblift': {
+        'INPUT_REHEARSE_ROLLBACK',
         'INPUT_COMMAND',
         'INPUT_VERSIONS',
         'INPUT_MARK_AS_EXECUTED',
@@ -141,21 +146,27 @@ for step in setup_python_steps:
             f"runner where its dependency glob matches nothing"
         )
 
-comment_step = next(
-    (s for s in run_steps if 'comment.sh' in s.get('run', '')),
-    None,
-)
-if comment_step is None:
-    errors.append("no run step invokes scripts/comment.sh")
-else:
-    condition = comment_step.get('if', '')
-    normalized = ''.join(condition.split())
-    if normalized != "inputs.pr-comment=='true'&&inputs.args==''&&inputs.command!='diff'":
-        errors.append(
-            f"comment step 'if' is '{condition}', expected it to gate on "
-            f"inputs.pr-comment == 'true' && inputs.args == '' && inputs.command != 'diff' (with raw args "
-            f"the dry run cannot replicate the real invocation)"
-        )
+plan_step = next(s for s in steps if s.get('id') == 'plan')
+condition = ''.join(plan_step.get('if', '').split())
+if 'comment.sh' not in plan_step.get('run', ''):
+    errors.append("SQL dry-run preview must call comment.sh")
+if condition != ("inputs.pr-comment=='true'&&inputs.args==''&&inputs.command!='diff'"
+                 "&&inputs.command!='plan'&&inputs.command!='preflight'"):
+    errors.append("SQL dry-run preview must exclude diff, plan, preflight and raw args")
+
+review_step = next((s for s in run_steps if s is not plan_step and 'comment.sh' in s['run']), {})
+if ''.join(review_step.get('if', '').split()) != (
+        "!cancelled()&&inputs.pr-comment=='true'&&inputs.args==''&&"
+        "(inputs.command=='plan'||inputs.command=='preflight')&&steps.dblift.outputs.review!=''"):
+    errors.append("review comment must use the rendered report even when dblift failed")
+review_env = review_step.get('env', {})
+if (review_env.get('GH_TOKEN') != '\${{ github.token }}' or
+        review_env.get('INPUT_SUMMARY') != 'false' or
+        review_env.get('REVIEW') != '\${{ steps.dblift.outputs.review }}' or
+        'scripts/comment.sh" "\$REVIEW"' not in review_step.get('run', '')):
+    errors.append("review comment must pass the rendered file to comment.sh with its own token and no summary")
+if next(s for s in steps if s.get('id') == 'dblift').get('env', {}).get('GH_TOKEN'):
+    errors.append("the dblift runner must not receive the comment token")
 
 def step_index(predicate, label):
     for i, step in enumerate(steps):
@@ -172,6 +183,7 @@ order = [
     ('install', step_index(lambda s: s.get('id') == 'install', "id 'install'")),
     ('plan', step_index(lambda s: s.get('id') == 'plan', "id 'plan'")),
     ('dblift', step_index(lambda s: s.get('id') == 'dblift', "id 'dblift'")),
+    ('review comment', step_index(lambda s: s is review_step, 'review comment')),
 ]
 
 if all(i is not None for _, i in order):

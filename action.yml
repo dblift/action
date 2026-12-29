@@ -6,7 +6,7 @@ branding:
   color: 'blue'
 inputs:
   command:
-    description: 'dblift command to run: `migrate`, `validate`, `info` or `diff`. Required unless `args` is set, which overrides it. Deliberately has no default: the Action never applies migrations unless asked to.'
+    description: 'dblift command to run: `migrate`, `validate`, `info`, `diff`, `plan` or `preflight`. Required unless `args` is set, which overrides it. Deliberately has no default: the Action never applies migrations unless asked to.'
     required: false
   args:
     description: 'Raw arguments passed to the dblift CLI, split like a shell command line (quotes supported). Overrides `command`. When set, no migration plan is rendered for `pr-comment` and `pending-count` is left empty.'
@@ -18,6 +18,10 @@ inputs:
     default: ''
   mark-as-executed:
     description: 'Verify an existing schema change and record the selected versions without executing their SQL. Requires versions and command: migrate.'
+    required: false
+    default: 'false'
+  rehearse-rollback:
+    description: 'Run the rollback rehearsal phase of `command: preflight`.'
     required: false
     default: 'false'
   packages:
@@ -61,7 +65,7 @@ inputs:
     required: false
     default: 'true'
   pr-comment:
-    description: 'Post the migration plan as a pull request comment. Incompatible with `command: diff`.'
+    description: 'Post the migration plan or preflight report as a pull request comment. Incompatible with `command: diff`.'
     required: false
     default: 'false'
 outputs:
@@ -75,7 +79,7 @@ outputs:
     description: 'Number of migrations not yet applied. Empty with `mark-as-executed`, `diff`, `args`, a failed probe or a failed verified migration.'
     value: ${{ steps.dblift.outputs.pending-count }}
   sql:
-    description: 'SQL that a dry run reported it would execute. Only populated when `pr-comment` is `true` and `args` is empty.'
+    description: 'SQL that a dry run reported it would execute. Populated for `migrate`, `validate` or `info` when `pr-comment` is `true` and `args` is empty.'
     value: ${{ steps.plan.outputs.sql }}
 runs:
   using: 'composite'
@@ -94,6 +98,7 @@ runs:
         DBLIFT_LICENSE_KEY: ''
         INPUT_COMMAND: ${{ inputs.command }}
         INPUT_VERSIONS: ${{ inputs.versions }}
+        INPUT_REHEARSE_ROLLBACK: ${{ inputs.rehearse-rollback }}
         INPUT_MARK_AS_EXECUTED: ${{ inputs.mark-as-executed }}
         INPUT_PR_COMMENT: ${{ inputs.pr-comment }}
         INPUT_ARGS: ${{ inputs.args }}
@@ -145,7 +150,7 @@ runs:
     # plan without using `args`.
     - name: Render migration plan
       id: plan
-      if: inputs.pr-comment == 'true' && inputs.args == '' && inputs.command != 'diff'
+      if: inputs.pr-comment == 'true' && inputs.args == '' && inputs.command != 'diff' && inputs.command != 'plan' && inputs.command != 'preflight'
       shell: bash
       env:
         INPUT_WORKING_DIRECTORY: ${{ inputs.working-directory }}
@@ -200,6 +205,7 @@ runs:
         DBLIFT_ARTIFACT_DIR: ${{ steps.artifact.outputs.path }}
         INPUT_COMMAND: ${{ inputs.command }}
         INPUT_VERSIONS: ${{ inputs.versions }}
+        INPUT_REHEARSE_ROLLBACK: ${{ inputs.rehearse-rollback }}
         INPUT_MARK_AS_EXECUTED: ${{ inputs.mark-as-executed }}
         INPUT_PR_COMMENT: ${{ inputs.pr-comment }}
         INPUT_ARGS: ${{ inputs.args }}
@@ -209,3 +215,15 @@ runs:
         INPUT_SCRIPTS: ${{ inputs.scripts }}
         INPUT_SUMMARY: ${{ inputs.summary }}
       run: "$GITHUB_ACTION_PATH/scripts/run.sh"
+
+    - name: Comment on the DBLift review
+      if: >-
+        !cancelled() && inputs.pr-comment == 'true' && inputs.args == '' &&
+        (inputs.command == 'plan' || inputs.command == 'preflight') && steps.dblift.outputs.review != ''
+      shell: bash
+      env:
+        DBLIFT_LICENSE_KEY: ''
+        GH_TOKEN: ${{ github.token }}
+        INPUT_SUMMARY: 'false'
+        REVIEW: ${{ steps.dblift.outputs.review }}
+      run: '"$GITHUB_ACTION_PATH/scripts/comment.sh" "$REVIEW"'

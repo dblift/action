@@ -3,7 +3,7 @@
 #
 # INPUT_ARGS, when non-empty, is split like a shell command line (quotes
 # supported) and passed to dblift; INPUT_COMMAND is then ignored. Otherwise
-# INPUT_COMMAND must name one of migrate, validate, info or diff.
+# INPUT_COMMAND must name one of migrate, validate, info, diff, plan or preflight.
 # There is no default and no composite pipeline: with neither set, this script
 # exits 2 rather than guessing at a command that might apply migrations.
 #
@@ -47,6 +47,12 @@ trap write_outputs_on_exit EXIT
 source "${BASH_SOURCE[0]%/*}/cli.sh"
 
 # Validate before artifact download or a PR preview, and again in the run step.
+rehearse=${INPUT_REHEARSE_ROLLBACK-false}
+if [[ "$rehearse" != false && ( "$rehearse" != true || "${INPUT_COMMAND:-}" != preflight ||
+      -n "${INPUT_ARGS:-}" || -n "${DBLIFT_RELEASE_DIR+x}${DBLIFT_CHECK_DRIFT+x}" ) ]]; then
+  echo "rehearse-rollback requires command: preflight without args or verified migration settings." >&2
+  exit 2
+fi
 mark=${INPUT_MARK_AS_EXECUTED-false}
 if [[ "$mark" != false || -n "${INPUT_VERSIONS:-}" ]]; then
   if [[ "$mark" != true || -z "${INPUT_VERSIONS:-}" || "${INPUT_COMMAND:-}" != migrate ||
@@ -121,6 +127,7 @@ capture_file="$RUNNER_TEMP/dblift-run-output.log"
 
 exit_code=0
 ran_commands=""
+review_file=""
 
 run_dblift() {
   local cmd=("${cli[0]}" "$@")
@@ -146,6 +153,24 @@ ${cmd[*]}"
   # directory inside the caller's checkout on every run. It is inserted at
   # invocation time so the step summary shows the command the user asked for.
   cmd=("${cli[@]}" --log-dir "$RUNNER_TEMP/dblift-logs" "${cmd[@]:1}")
+  if [[ -n "$review_file" ]]; then
+    local response
+    response=$(mktemp "$RUNNER_TEMP/dblift-report.XXXXXXXX")
+    unset GH_TOKEN GITHUB_TOKEN
+    invoke_cli "${cmd[@]}" > "$response" 2>/dev/null || exit_code=$?
+    if ! python3 -I "$GITHUB_ACTION_PATH/scripts/review.py" "$INPUT_COMMAND" "$exit_code" < "$response" > "$review_file" 2>/dev/null; then
+      echo "DBLift $INPUT_COMMAND: report unavailable" > "$review_file"
+      cat "$review_file" >&2
+      if [[ "$exit_code" == 0 ]]; then exit_code=2; fi
+    fi
+    rm -f "$response"
+    printf 'exit-code=%s\nreview=%s\n' "$exit_code" "$review_file" >> "$GITHUB_OUTPUT"
+    outputs_written=1
+    if [[ "${INPUT_SUMMARY:-}" == true && -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+      cat "$review_file" >> "$GITHUB_STEP_SUMMARY"
+    fi
+    exit "$exit_code"
+  fi
   if [[ "$mark" == true ]]; then
     # Never forward private CLI output. Require explicit confirmation of the mark.
     local response status
@@ -206,6 +231,12 @@ if [ "${#extra_args[@]}" -gt 0 ]; then
   run_dblift "${extra_args[@]}"
 else
   case "${INPUT_COMMAND:-}" in
+    plan|preflight)
+      review_file=$(mktemp "$RUNNER_TEMP/dblift-review.XXXXXXXX")
+      review_args=("$INPUT_COMMAND" --format json)
+      if [[ "$rehearse" == true ]]; then review_args+=(--rehearse-rollback); fi
+      run_dblift "${review_args[@]}"
+      ;;
     migrate|validate|info|diff)
       if [[ "$INPUT_COMMAND" == diff && "${INPUT_PR_COMMENT:-false}" != false ]]; then
         echo "command: diff does not support pr-comment." >&2
@@ -214,11 +245,11 @@ else
       run_dblift "$INPUT_COMMAND"
       ;;
     "")
-      echo "run.sh: no command given (valid values: migrate, validate, info, diff); alternatively set 'args' to pass raw arguments to the dblift CLI" >&2
+      echo "run.sh: no command given (valid values: migrate, validate, info, diff, plan, preflight); alternatively set 'args' to pass raw arguments to the dblift CLI" >&2
       exit 2
       ;;
     *)
-      echo "run.sh: unknown command '${INPUT_COMMAND:-}' (valid values: migrate, validate, info, diff)" >&2
+      echo "run.sh: unknown command '${INPUT_COMMAND:-}' (valid values: migrate, validate, info, diff, plan, preflight)" >&2
       exit 2
       ;;
   esac
