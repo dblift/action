@@ -96,30 +96,6 @@ fi
 if ! grep -q "issues/7/comments" "$LAST_GH_LOG"; then
   fail "case1: expected the POST to target issues/7/comments (log: $(cat "$LAST_GH_LOG"))"
 fi
-# --- The list call must actually filter on the marker, not just report a --
-# plausible id because $GH_MODE said so. tests/mocks/gh decides its canned
-# response purely from the presence of --jq in argv (see its header); it
-# never evaluates the filter. Without this check, a wrong or missing
-# marker in the jq expression -- which would make the real gh always
-# return an unfiltered .[0] and post a new comment on every push, the
-# exact bug this task exists to prevent -- would not fail any test here.
-list_call_line=$(grep -F -- "--jq" "$LAST_GH_LOG" || true)
-if [ -z "$list_call_line" ]; then
-  fail "case1: expected the list call to be logged with --jq"
-else
-  if ! grep -qF -- "$marker" <<< "$list_call_line"; then
-    fail "case1: expected the list call's jq filter to reference the marker '$marker', got: $list_call_line"
-  fi
-  if ! grep -qF -- "select(.body" <<< "$list_call_line"; then
-    fail "case1: expected the list call's jq filter to select on .body rather than blindly take the first comment, got: $list_call_line"
-  fi
-  # Without --slurp, `gh api --paginate --jq` evaluates the filter once per
-  # page and a marker comment beyond page 1 yields a multiline id that breaks
-  # the PATCH URL.
-  if ! grep -qF -- "--slurp" <<< "$list_call_line"; then
-    fail "case1: expected the list call to pass --slurp so pagination yields a single id, got: $list_call_line"
-  fi
-fi
 # --- Case 3 (part 1): marker present in the posted body ---------------------
 if [ ! -f "$LAST_GH_LOG.body" ]; then
   fail "case1: expected the mock to have captured a posted body"
@@ -130,7 +106,7 @@ else
   fi
 fi
 
-# --- Case 2: existing comment (id 4242) -> exactly one PATCH, no POST ------
+# --- Case 2: only the first bot comment with the leading marker is patched --
 
 run_comment "$small_body_file" "$pr_event_file" "octocat/dblift-action-test" "$mock_gh" "existing"
 
@@ -145,16 +121,19 @@ fi
 if [ "$post_count" -ne 0 ]; then
   fail "case2: expected no POST, got $post_count (log: $(cat "$LAST_GH_LOG"))"
 fi
-if ! grep -q "issues/comments/4242" "$LAST_GH_LOG"; then
+if ! grep -q "issues/comments/4242 -X PATCH" "$LAST_GH_LOG"; then
   fail "case2: expected the PATCH to target issues/comments/4242 (log: $(cat "$LAST_GH_LOG"))"
 fi
 # --- Case 3 (part 2): marker present in the updated body --------------------
 if [ ! -f "$LAST_GH_LOG.body" ]; then
-  fail "case2: expected the mock to have captured a posted body"
+  fail "case2: expected the mock to have captured an updated body"
 else
   first_line=$(head -n1 "$LAST_GH_LOG.body")
   if [ "$first_line" != "$marker" ]; then
-    fail "case2: expected the posted body to start with the marker, got '$first_line'"
+    fail "case2: expected the updated body to start with the marker, got '$first_line'"
+  fi
+  if [ "$(count_matching "$marker" "$LAST_GH_LOG.body")" -ne 1 ]; then
+    fail "case2: expected one marker in the updated body"
   fi
 fi
 

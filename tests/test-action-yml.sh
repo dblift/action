@@ -28,6 +28,7 @@ expected_inputs = {
     'args': '',
     'versions': '',
     'mark-as-executed': 'false',
+    'rehearse-rollback': 'false',
     'packages': '',
     'version': '',
     'extras': 'postgresql',

@@ -122,16 +122,14 @@ fi
 
 repo="$GITHUB_REPOSITORY"
 
-# --slurp collects every page into one array before the jq filter runs.
-# Without it, `--paginate --jq` evaluates the filter once per page, and marker
-# comments on two pages would yield a multiline id that breaks the PATCH URL.
-# The marker is interpolated from the single $marker definition above so the
-# lookup can never drift from the bodies being written.
-if ! list_output=$("$gh_bin" api "repos/$repo/issues/$pr_number/comments?per_page=100" --paginate --slurp \
-      --jq "add | map(select(.body | contains(\"$marker\"))) | .[0].id // empty" 2>&1); then
-  fall_back_to_summary "comment.sh: gh api failed while listing comments: $list_output"
+# GitHub CLI cannot combine --slurp with --jq. Filter the complete page array once.
+if ! comment_id=$("$gh_bin" api "repos/$repo/issues/$pr_number/comments?per_page=100" --paginate --slurp |
+    jq -r --arg marker "$marker" '
+      first(.[][] | select(.user.login == "github-actions[bot]"
+        and ((.body // "") | startswith($marker))) | .id)
+    '); then
+  fall_back_to_summary "comment.sh: gh api failed while listing comments"
 fi
-comment_id="$list_output"
 
 # --- 4. Update or create -----------------------------------------------------
 

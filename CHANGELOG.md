@@ -7,6 +7,12 @@ Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- Use `command: plan` or `command: preflight` with a compatible CLI to
+  review the report in the job summary and optional PR comment. Set
+  `rehearse-rollback: true` with preflight to check undo.
+
 ## [1.3.0] - 2026-12-27
 
 ### Added
