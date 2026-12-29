@@ -187,21 +187,32 @@ def diagnostic(finding):
     return (f"- {label} — {action}" if label else f"- {action}"), detail, annotation
 
 
+def distinct_rules_first(pairs):
+    first, repeats = {}, []
+    for rule, item in pairs:
+        if rule in first:
+            repeats.append(item)
+        else:
+            first[rule] = item
+    return [*first.values(), *repeats]
+
+
 def format_findings(findings):
     actions, diagnostics, annotations = [], [], []
     for severity in ("error", "warning"):
         matches = [f for f in findings if f["severity"] == severity]
         category_actions = {}
-        for finding in matches[:DISPLAY_LIMIT]:
+        ordered = distinct_rules_first((token(f.get("code")), f) for f in matches)
+        for finding in ordered[:DISPLAY_LIMIT]:
             action, detail, annotation = diagnostic(finding)
             category_actions[action] = None
             diagnostics.append(detail)
-            if annotation and len(annotations) < 10:
-                annotations.append(annotation)
+            if annotation:
+                annotations.append(((severity, token(finding.get("code"))), annotation))
         actions.extend(limited(list(category_actions), 2))
         if len(matches) > DISPLAY_LIMIT:
             diagnostics.append(f"(+{quantity(len(matches) - DISPLAY_LIMIT, severity)} omitted)")
-    return actions, diagnostics, annotations
+    return actions, diagnostics, distinct_rules_first(annotations)[:10]
 
 
 def policy_evidence(report):
@@ -253,11 +264,11 @@ def heading(command, success, totals, phases):
         return f"### ⛔ {command.title()} blocked"
     title = f"{command.title()} passed"
     skip = bool(phases) and phases["Replay"][0] != "PASS"
-    if skip:
-        title += " without replay"
     issues = [quantity(totals[s], s) for s in ("error", "warning") if totals[s]]
     if issues:
         title += " with " + " and ".join(issues)
+    if skip:
+        title += " · Replay skipped" if phases["Replay"][0] == "SKIPPED" else " · Replay not run"
     return f"### {'⚠️' if issues or skip else '✅'} {title}"
 
 
@@ -268,12 +279,28 @@ CHANGE = {
 }
 
 
-def impact_scope(findings, pending):
-    objects, per_file, changes = {}, {}, {}
+def change_label(findings, pending):
+    if pending != 1:
+        return ""
+    codes = {(token(f.get("code")), f.get("file")) for f in findings if isinstance(f.get("file"), str)}
+    labels = set()
     for finding in findings:
         code = token(finding.get("code"))
         if code in CHANGE:
-            changes[CHANGE[code]] = None
+            labels.add(CHANGE[code])
+        elif code.startswith("impact."):
+            # A generic impact may corroborate a more specific SQL rule for this script.
+            sql_rule = {"impact.alter.rename": "rename-column", "impact.drop.data-loss": "drop-table"}.get(code)
+            file = finding.get("file")
+            if not isinstance(file, str) or (sql_rule, file) not in codes:
+                return ""
+    return labels.pop() if len(labels) == 1 else ""
+
+
+def impact_scope(findings, pending):
+    objects, per_file = {}, {}
+    for finding in findings:
+        code = token(finding.get("code"))
         if code.startswith("impact."):
             obj = token((finding.get("details") or {}).get("object"))
             if obj:
@@ -281,7 +308,8 @@ def impact_scope(findings, pending):
                 file = finding.get("file")
                 if isinstance(file, str):
                     per_file.setdefault(file, {})[obj] = None
-    parts = list(changes) if len(changes) == 1 else []
+    change = change_label(findings, pending)
+    parts = [change] if change else []
     if len(objects) == 1:
         parts.append(f"`{next(iter(objects))}`")
     elif objects:

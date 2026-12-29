@@ -169,6 +169,29 @@ grep -qi 'Fail-on threshold.*never' "$GITHUB_STEP_SUMMARY"
 grep -qi 'Snapshot integrity.*verified' "$GITHUB_STEP_SUMMARY"
 if grep -Eq '#L3|✅' "$GITHUB_STEP_SUMMARY" || grep -q '^::' "$RUNNER_TEMP/log"; then exit 1; fi
 
+# A mixed migration and a long run of one warning must preserve the other evidence.
+python3 - <<'PYTEST' > "$RUNNER_TEMP/mixed.json"
+import json
+script = "V3__change.sql"
+rules = ["pg-missing-lock-timeout"] * 20 + ["rename-column"]
+findings = [{"severity": "warning", "code": rule, "file": script, "line": 1} for rule in rules]
+findings.append({"severity": "info", "code": "impact.alter.rename", "file": script})
+print(json.dumps({"command": "plan", "success": True,
+                  "summary": {"error": 0, "warning": 21, "info": 1},
+                  "metadata": {"pending": [{"script": script}], "repeatables_pending": []},
+                  "findings": findings}))
+PYTEST
+check plan 0 0 < "$RUNNER_TEMP/mixed.json"
+checks=0
+grep -q 'rename-column' "$GITHUB_STEP_SUMMARY" || { echo "Missing distinct warning"; checks=1; }
+grep -q '^::warning .*rename-column' "$RUNNER_TEMP/log" || { echo "Missing distinct annotation"; checks=1; }
+grep -q 'Rename column' "$GITHUB_STEP_SUMMARY" || { echo "Missing column rename label"; checks=1; }
+check plan 0 0 <<'JSON'
+{"command":"plan","success":true,"summary":{"error":0,"warning":0,"info":2},"metadata":{"pending":[{"script":"V3__change.sql"}],"repeatables_pending":[]},"findings":[{"severity":"info","code":"impact.create.table","file":"V3__change.sql"},{"severity":"info","code":"impact.alter.add-column","file":"V3__change.sql"}]}
+JSON
+if grep -q 'Create table' "$GITHUB_STEP_SUMMARY"; then echo "Misleading change label"; checks=1; fi
+[[ $checks == 0 ]] || exit 1
+
 # A line in the worktree is useful only when the PR commit contains that content.
 printf '%s\n' '-- changed locally' >> "$GITHUB_WORKSPACE/db/V3__change.sql"
 check plan 0 0 <<'JSON'
