@@ -59,7 +59,7 @@ jobs:
           dir="$RUNNER_TEMP/releases/$GITHUB_SHA"
           mkdir -p "$dir/refs"
           touch "$dir/approval.json" "$dir/review.json" "$dir/expected-key" "$dir/refs/fixture"
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         id: fixture
         with:
           name: unapproved-${{ github.run_attempt }}
